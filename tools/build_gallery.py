@@ -1570,7 +1570,7 @@ def ai_page_html(albums: list[Album]) -> str:
           </div>
           <div class="ai-badges" aria-label="运行环境">
             <span class="ai-badge">RTX 3090 · 24G</span>
-            <span class="ai-badge">Qwen2.5 · 7B / 14B</span>
+            <span class="ai-badge">Qwen2.5-Coder · 32B</span>
             <span class="ai-badge">本地推理 · 不外传</span>
           </div>
         </aside>
@@ -1628,7 +1628,7 @@ def ai_page_html(albums: list[Album]) -> str:
           <button type="submit" class="ai-send" id="ai-send">发送</button>
         </form>
       </div>
-      <p class="ai-note">回答由本地 Qwen2.5 模型生成，仅供参考。相册资料随每次画册重建自动更新。</p>
+      <p class="ai-note">回答由本地 Qwen2.5-Coder-32B 模型生成，仅供参考。相册资料随每次画册重建自动更新。</p>
     </section>
   </main>
 

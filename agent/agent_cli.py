@@ -33,7 +33,7 @@ def main() -> int:
                     continue
                 etype = event.get("type")
                 if etype == "route":
-                    mode = "工具 Agent · 14B" if event.get("need_tools") else "直答 · 7B"
+                    mode = "工具 Agent" if event.get("need_tools") else "直答"
                     print(f"[路由] {mode}")
                 elif etype == "tool_call":
                     args = json.dumps(event.get("arguments") or {}, ensure_ascii=False)

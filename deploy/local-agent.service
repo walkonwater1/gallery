@@ -6,6 +6,9 @@ After=network.target album-api.service
 Type=simple
 User=root
 WorkingDirectory=/root/lixin/digital_album/agent
+Environment="OLLAMA_BASE=http://172.30.10.18:11434"
+Environment="AGENT_ROUTER_MODEL=qwen2.5-coder:32b"
+Environment="AGENT_PLANNER_MODEL=qwen2.5-coder:32b"
 ExecStart=/usr/bin/python3 /root/lixin/digital_album/agent/agent_server.py --host 127.0.0.1 --port 8771
 Restart=always
 RestartSec=3

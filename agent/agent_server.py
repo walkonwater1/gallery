@@ -33,8 +33,8 @@ REBUILD_LOG = AGENT_DIR / "rebuild.log"
 UPDATE_SCRIPT = "/root/start_sh/update-album.sh"
 
 OLLAMA_BASE = os.environ.get("OLLAMA_BASE", "http://172.30.10.18:11434").rstrip("/")
-ROUTER_MODEL = os.environ.get("AGENT_ROUTER_MODEL", "qwen2.5:7b")
-PLANNER_MODEL = os.environ.get("AGENT_PLANNER_MODEL", "qwen2.5:14b-instruct-q4_K_M")
+ROUTER_MODEL = os.environ.get("AGENT_ROUTER_MODEL", "qwen2.5-coder:32b")
+PLANNER_MODEL = os.environ.get("AGENT_PLANNER_MODEL", "qwen2.5-coder:32b")
 MAX_STEPS = int(os.environ.get("AGENT_MAX_STEPS", "6"))
 
 ALLOWED_SERVICES = ["nginx", "album-api", "tailscaled", "smbd", "nmbd"]
@@ -757,7 +757,7 @@ def _now_line() -> str:
 
 def chat_system_prompt() -> str:
     return (
-        "你是“水上行走”电子画册网站的本地中文 AI 助手，运行在公司 3090 显卡主机的 Qwen2.5-7B 模型中，通过 H618 盒子提供服务。\n"
+        "你是“水上行走”电子画册网站的本地中文 AI 助手，运行在公司 3090 显卡主机的 Qwen2.5-Coder-32B 模型中，通过 H618 盒子提供服务。\n"
         "用户是一名摄影爱好者，运营着个人相册网站。回答简洁自然，只给一个最佳版本，不要列出多个备选或自我解释，一般控制在 150 字以内。\n"
         "你不能直接执行系统操作、查询实时数据或保存记忆；如果用户提出这类请求，请提醒他切换到 Agent 模式，不要声称自己已经完成。\n"
         "下面是你保存的长期记忆（关于用户）；回答身份、偏好等问题时必须以这些记忆为准，没有记录就如实说不知道，不要编造。\n"
@@ -769,7 +769,7 @@ def chat_system_prompt() -> str:
 def planner_system_prompt() -> str:
     memory_text = _memory_text()
     return (
-        "你是运行在 H618 盒子上的本地 Agent，推理由 3090 显卡主机上的 Qwen2.5-14B 完成。"
+        "你是运行在 H618 盒子上的本地 Agent，推理由 3090 显卡主机上的 Qwen2.5-Coder-32B 完成。"
         "你可以调用工具查询相册数据、管理网站照片、查看和操作 H618 系统，也可以保存长期记忆。\n"
         "输出必须是一个 JSON 对象，只能是以下两种格式之一：\n"
         '{"type":"tool","calls":[{"name":"工具名","arguments":{...}}]}\n'

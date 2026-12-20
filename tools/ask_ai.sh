@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 调用公司 3090 主机上常驻的 Ollama (Qwen2.5-7B)
+# 调用公司 3090 主机上常驻的 Ollama (Qwen2.5-Coder-32B)
 # 用法:
 #   bash /root/lixin/digital_album/tools/ask_ai.sh "用一句话介绍你自己"
 #   echo "问题" | bash /root/lixin/digital_album/tools/ask_ai.sh
-# 可覆盖: OLLAMA_REMOTE=172.30.10.18:11434  OLLAMA_MODEL=qwen2.5:7b
+# 可覆盖: OLLAMA_REMOTE=172.30.10.18:11434  OLLAMA_MODEL=qwen2.5-coder:32b
 set -euo pipefail
-MODEL="${OLLAMA_MODEL:-qwen2.5:7b}"
+MODEL="${OLLAMA_MODEL:-qwen2.5-coder:32b}"
 HOSTS=("${OLLAMA_REMOTE:-172.30.10.18:11434}")
 if [ "${OLLAMA_REMOTE:-}" = "" ]; then HOSTS+=("100.110.110.118:11434"); fi
 if [ $# -gt 0 ]; then PROMPT="$*"; else PROMPT="$(cat)"; fi

@@ -10,7 +10,7 @@
   if (!root) return;
 
   var API = "/ai/api";
-  var DEFAULT_MODEL = "qwen2.5:7b";
+  var DEFAULT_MODEL = "qwen2.5-coder:32b";
   var contextText =
     typeof window.AI_CONTEXT === "string" ? window.AI_CONTEXT : "";
 
@@ -138,10 +138,10 @@
             return m.name;
           })
           .filter(function (n) {
-            return /^qwen2\.5:(7b|14b)/i.test(n);
+            return /^qwen/i.test(n) && n.indexOf("modelscope") === -1;
           });
         if (!names.length) return;
-        var preferred = ["qwen2.5:7b", "qwen2.5:14b-instruct-q4_K_M"];
+        var preferred = ["qwen2.5-coder:32b"];
         var ordered = preferred
           .filter(function (n) {
             return names.indexOf(n) !== -1;
@@ -155,8 +155,10 @@
         ordered.forEach(function (name) {
           var opt = document.createElement("option");
           opt.value = name;
-          opt.textContent =
-            name.indexOf("14b") !== -1 ? "Qwen2.5-14B" : "Qwen2.5-7B";
+          if (name === "qwen2.5-coder:32b") opt.textContent = "Qwen2.5-Coder-32B";
+          else if (name.indexOf("14b") !== -1) opt.textContent = "Qwen2.5-14B";
+          else if (name.indexOf("7b") !== -1) opt.textContent = "Qwen2.5-7B";
+          else opt.textContent = name;
           modelSel.appendChild(opt);
         });
         var saved = null;
