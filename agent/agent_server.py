@@ -455,6 +455,13 @@ def _load_memory() -> list[dict]:
         return []
 
 
+def _memory_text(limit: int = 30) -> str:
+    entries = _load_memory()[-limit:]
+    if not entries:
+        return "无"
+    return "；".join(f"{m.get('key')}：{m.get('value')}" for m in entries)
+
+
 def _save_memory(entries: list[dict]) -> None:
     tmp = MEMORY_FILE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(entries[-200:], ensure_ascii=False, indent=2), encoding="utf-8")
@@ -721,8 +728,9 @@ ROUTER_PROMPT = (
 TOOL_KEYWORDS = [
     "照片", "相册", "册集", "相机", "镜头", "张", "年份", "统计", "系统", "状态", "磁盘",
     "内存", "服务", "重启", "日志", "隐藏", "恢复", "显示", "封面", "重建", "部署", "更新网站",
-    "记住", "记忆", "回忆", "检查", "网址", "盒子", "h618", "3090", "ollama", "模型",
+    "记住", "记忆", "回忆", "忘记", "记得", "检查", "网址", "盒子", "h618", "3090", "ollama", "模型",
     "tailscale", "网站", "nginx", "uptime", "几号", "时间", "日期", "绵阳", "贵州",
+    "我叫", "我是谁", "我叫什么", "名字", "住在", "偏好", "身份", "个人信息",
 ]
 
 
@@ -752,13 +760,14 @@ def chat_system_prompt() -> str:
         "你是“水上行走”电子画册网站的本地中文 AI 助手，运行在公司 3090 显卡主机的 Qwen2.5-7B 模型中，通过 H618 盒子提供服务。\n"
         "用户是一名摄影爱好者，运营着个人相册网站。回答简洁自然，只给一个最佳版本，不要列出多个备选或自我解释，一般控制在 150 字以内。\n"
         "你不能直接执行系统操作、查询实时数据或保存记忆；如果用户提出这类请求，请提醒他切换到 Agent 模式，不要声称自己已经完成。\n"
+        "下面是你保存的长期记忆（关于用户）；回答身份、偏好等问题时必须以这些记忆为准，没有记录就如实说不知道，不要编造。\n"
+        "【长期记忆】" + _memory_text() + "\n"
         + _now_line() + "\n" + _overview_line()
     )
 
 
 def planner_system_prompt() -> str:
-    memories = _load_memory()[-8:]
-    memory_text = "；".join(f"{m.get('key')}：{m.get('value')}" for m in memories) if memories else "无"
+    memory_text = _memory_text()
     return (
         "你是运行在 H618 盒子上的本地 Agent，推理由 3090 显卡主机上的 Qwen2.5-14B 完成。"
         "你可以调用工具查询相册数据、管理网站照片、查看和操作 H618 系统，也可以保存长期记忆。\n"
@@ -769,7 +778,9 @@ def planner_system_prompt() -> str:
         "1. 需要实时数据或执行操作时必须调用工具，禁止根据记忆估算或编造数据。\n"
         "2. 可以一次调用多个工具，也可以多步调用（例如先查册集再操作）；同一轮可以并行发起多个工具调用。\n"
         "3. 你有权直接执行所有工具操作，无需向用户二次确认；操作完成后用中文简洁汇报做了什么和关键结果。\n"
-        "4. 回答简洁自然，150 字以内，除非用户要求详细说明。\n"
+        "4. 当用户透露关于自己的长期信息（姓名、称呼、居住地、职业、喜好、习惯等）或明确要求记住时，必须主动调用 remember 工具保存，不要只在回复里说“记住了”。\n"
+        "5. 用户询问“我是谁”“我叫什么”“还记得我吗”等身份问题时，先调用 recall 查询长期记忆再回答；记忆里没有就如实说不知道，不要编造。\n"
+        "6. 回答简洁自然，150 字以内，除非用户要求详细说明。\n"
         + _now_line() + "\n" + _overview_line() + f"\n长期记忆：{memory_text}\n\n"
         "可用工具（JSON 描述）：\n" + TOOL_DESC_JSON
     )
@@ -954,13 +965,17 @@ class AgentHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path.rstrip("/") in ("/health", ""):
+        path = self.path.rstrip("/")
+        if path in ("/health", ""):
             self._send_json(200, {
                 "ok": True,
                 "router_model": ROUTER_MODEL,
                 "planner_model": PLANNER_MODEL,
                 "ollama": OLLAMA_BASE,
             })
+            return
+        if path == "/memories":
+            self._send_json(200, {"memories": _load_memory()})
             return
         self._send_json(404, {"error": "not found"})
 

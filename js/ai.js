@@ -31,14 +31,37 @@
   var history = [];
   var busy = false;
   var mode = "chat";
+  var memoryText = "";
+
+  function refreshMemories() {
+    return fetch("/agent/memories")
+      .then(function (res) {
+        if (!res.ok) throw new Error("memories failed");
+        return res.json();
+      })
+      .then(function (data) {
+        var list = (data && data.memories) || [];
+        memoryText = list
+          .map(function (m) {
+            return "- " + (m.key || "") + "：" + (m.value || "");
+          })
+          .join("\n");
+      })
+      .catch(function () {});
+  }
 
   function systemPrompt() {
+    var memoryBlock = memoryText
+      ? "\n\n【已保存的长期记忆（关于用户）】\n" + memoryText +
+        "\n回答用户身份、偏好等问题时请以这些记忆为准；记忆里没有的记录要如实说不知道，不要编造。"
+      : "";
     return (
       "你是“水上行走”电子画册网站的本地中文 AI 助手，运行在公司 3090 显卡主机上的 Qwen 模型中，通过 H618 盒子提供服务。\n" +
       "用户是一名摄影爱好者，运营着名为“拾光画册”的个人相册网站。请结合下面的画册资料回答关于相册、照片、相机和旅途的问题；" +
       "资料里没有的信息请如实说明不知道，不要编造数据。\n" +
       "请直接给出简洁、自然的回答：只给一个最佳版本，不要列出多个备选，不要自我解释或加括号注释，不要重复问题；一般控制在 150 字以内，除非用户要求详细展开。\n" +
-      (contextText ? "\n【画册资料】\n" + contextText : "")
+      (contextText ? "\n【画册资料】\n" + contextText : "") +
+      memoryBlock
     );
   }
 
@@ -373,8 +396,10 @@
         if (!trace.querySelector(".ai-trace-line")) {
           trace.remove();
         }
-        setBusy(false);
-        input.focus();
+        refreshMemories().then(function () {
+          setBusy(false);
+          input.focus();
+        });
       });
   }
 
@@ -448,5 +473,6 @@
   });
 
   loadModels();
+  refreshMemories();
   growInput();
 })();
