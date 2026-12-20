@@ -190,6 +190,7 @@
               if (piece) {
                 if (botEl.classList.contains("ai-msg--pending")) {
                   botEl.classList.remove("ai-msg--pending");
+                  botEl.classList.add("ai-msg--streaming");
                   acc = "";
                 }
                 acc += piece;
@@ -211,6 +212,8 @@
         history.pop();
       })
       .then(function () {
+        botEl.classList.remove("ai-msg--pending");
+        botEl.classList.remove("ai-msg--streaming");
         setBusy(false);
         input.focus();
       });
@@ -250,7 +253,8 @@
     suggestEl.addEventListener("click", function (event) {
       var btn = event.target.closest("button");
       if (!btn || busy) return;
-      var text = btn.textContent.trim();
+      var text = btn.getAttribute("data-prompt") ||
+        (btn.querySelector(".ai-suggest-text") || btn).textContent.trim();
       suggestEl.hidden = true;
       ask(text);
     });

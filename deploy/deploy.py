@@ -18,12 +18,9 @@ SITE = Path('/srv/digital_album')
 STAMP = datetime.now().strftime('%Y%m%d_%H%M%S')
 MAIN = f'album_{STAMP}.html'
 PREFIX = f'album_{STAMP}-'
-BOOK_URL = f'book.html?v={STAMP}'
 
 
 def nav_html(active: str) -> str:
-    gallery = ' aria-current="page"' if active == 'gallery' else ''
-    book = ' aria-current="page"' if active == 'book' else ''
     ai = ' aria-current="page"' if active == 'ai' else ''
     years = ''.join(
         f'<a href="index.html#year-{y}">{y}</a>' for y in (2026, 2025, 2024, 2023, 2022)
@@ -32,7 +29,6 @@ def nav_html(active: str) -> str:
         '<nav class="site-nav" id="site-nav" aria-label="主导航">'
         f'{years}'
         '<a href="index.html#film">胶片</a>'
-        f'<a href="{BOOK_URL}"{book}>画册 <span>Photo Book</span></a>'
         f'<a href="ai.html"{ai}>问相册 <span>Ask AI</span></a>'
         '</nav>'
     )
@@ -46,7 +42,6 @@ def foot_nav_html() -> str:
         '<nav class="footer-nav" aria-label="页脚导航">'
         f'{years}'
         '<a href="index.html#film">胶片</a>'
-        f'<a href="{BOOK_URL}">画册</a>'
         '<a href="ai.html">问相册</a>'
         '</nav>'
     )
@@ -97,13 +92,6 @@ def main():
         slug = p.stem[len('gallery-'):]
         (SITE / f'{PREFIX}{slug}.html').write_text(html, encoding='utf-8')
         count += 1
-
-    book_src = WORK / 'book.html'
-    if book_src.exists():
-        (SITE / 'book.html').write_text(
-            clean(book_src.read_text(encoding='utf-8'), 'book'), encoding='utf-8'
-        )
-        print('写入：book.html（画册页）')
 
     ai_src = WORK / 'ai.html'
     if ai_src.exists():

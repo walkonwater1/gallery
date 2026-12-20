@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c0b09"/>
+      <stop offset="0.55" stop-color="#11100d"/>
+      <stop offset="1" stop-color="#0a0907"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.82" cy="0.12" r="0.55">
+      <stop offset="0" stop-color="#c6aa7c" stop-opacity="0.22"/>
+      <stop offset="0.45" stop-color="#c6aa7c" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#c6aa7c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.08" cy="0.88" r="0.5">
+      <stop offset="0" stop-color="#5f9a92" stop-opacity="0.16"/>
+      <stop offset="0.5" stop-color="#5f9a92" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#5f9a92" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowC" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#c6aa7c" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#c6aa7c" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M72 0H0V72" fill="none" stroke="#f1ecdf" stroke-opacity="0.045" stroke-width="1"/>
+      <circle cx="0" cy="0" r="1.4" fill="#f1ecdf" fill-opacity="0.12"/>
+    </pattern>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.9" fill="#f1ecdf" fill-opacity="0.05"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="nodeGlow" x="-120%" y="-120%" width="340%" height="340%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c6aa7c" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#c6aa7c" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#c6aa7c" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 底色 -->
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <rect width="1600" height="1000" fill="url(#glowA)"/>
+  <rect width="1600" height="1000" fill="url(#glowB)"/>
+  <rect width="1600" height="1000" fill="url(#grid)"/>
+  <rect width="1600" height="1000" fill="url(#dots)"/>
+
+  <!-- 远处光斑 -->
+  <ellipse cx="1310" cy="170" rx="320" ry="230" fill="#c6aa7c" fill-opacity="0.06" filter="url(#soft)"/>
+  <ellipse cx="210" cy="840" rx="330" ry="210" fill="#5f9a92" fill-opacity="0.06" filter="url(#soft)"/>
+
+  <!-- 右侧镜头 / 轨道环 -->
+  <g transform="translate(1290 320)" fill="none" stroke="#c6aa7c">
+    <circle r="290" stroke-opacity="0.10" stroke-width="1"/>
+    <circle r="228" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="2 10"/>
+    <circle r="168" stroke-opacity="0.20" stroke-width="1"/>
+    <circle r="112" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="46 14"/>
+    <circle r="64" fill="url(#glowC)" stroke-opacity="0.45" stroke-width="1.2"/>
+    <circle r="12" fill="#c6aa7c" fill-opacity="0.55" stroke="none" filter="url(#nodeGlow)"/>
+    <path d="M-290 0H-150M150 0H290M0 -290V-150M0 150V290" stroke-opacity="0.14"/>
+    <path d="M-205 -205L-106 -106M205 -205L106 -106M-205 205L-106 106M205 205L106 106" stroke-opacity="0.12"/>
+  </g>
+
+  <!-- 左侧星图 / 神经网络节点 -->
+  <g stroke="#f1ecdf" stroke-opacity="0.14" stroke-width="1" fill="none">
+    <polyline points="70,210 210,140 360,190 470,120 600,170"/>
+    <polyline points="70,210 150,330 320,360 420,290 600,170"/>
+    <polyline points="150,330 90,470 230,560 320,360"/>
+    <polyline points="420,290 480,430 620,470 760,380"/>
+    <polyline points="230,560 380,650 480,430"/>
+    <polyline points="600,170 700,260 760,380 880,420"/>
+  </g>
+  <g filter="url(#nodeGlow)">
+    <circle cx="70" cy="210" r="3.6" fill="#c6aa7c"/>
+    <circle cx="210" cy="140" r="2.6" fill="#c6aa7c"/>
+    <circle cx="360" cy="190" r="3" fill="#c6aa7c"/>
+    <circle cx="470" cy="120" r="2.4" fill="#f1ecdf" fill-opacity="0.7"/>
+    <circle cx="600" cy="170" r="3.8" fill="#c6aa7c"/>
+    <circle cx="150" cy="330" r="2.8" fill="#79b8ad"/>
+    <circle cx="320" cy="360" r="3.4" fill="#c6aa7c"/>
+    <circle cx="420" cy="290" r="2.6" fill="#f1ecdf" fill-opacity="0.7"/>
+    <circle cx="90" cy="470" r="2.4" fill="#79b8ad"/>
+    <circle cx="230" cy="560" r="3" fill="#c6aa7c"/>
+    <circle cx="380" cy="650" r="2.6" fill="#79b8ad"/>
+    <circle cx="480" cy="430" r="3.2" fill="#c6aa7c"/>
+    <circle cx="620" cy="470" r="2.4" fill="#f1ecdf" fill-opacity="0.65"/>
+    <circle cx="760" cy="380" r="3.4" fill="#c6aa7c"/>
+    <circle cx="700" cy="260" r="2.4" fill="#79b8ad"/>
+    <circle cx="880" cy="420" r="3" fill="#c6aa7c" fill-opacity="0.75"/>
+  </g>
+
+  <!-- 右下电路折线 -->
+  <g fill="none" stroke="#c6aa7c" stroke-opacity="0.16" stroke-width="1">
+    <path d="M1600 760H1320L1240 840H980"/>
+    <path d="M1600 820H1400L1320 900H1080"/>
+    <path d="M1220 1000V940L1160 880H980"/>
+    <path d="M980 840V780M980 880V920"/>
+  </g>
+  <g fill="#c6aa7c" fill-opacity="0.6" filter="url(#nodeGlow)">
+    <circle cx="980" cy="840" r="2.6"/>
+    <circle cx="980" cy="880" r="2.6"/>
+    <circle cx="1320" cy="760" r="2.2"/>
+    <circle cx="1400" cy="820" r="2.2"/>
+  </g>
+
+  <!-- 顶部扫描光带 -->
+  <rect x="0" y="74" width="1600" height="1.5" fill="url(#beam)" opacity="0.55"/>
+  <rect x="0" y="928" width="1600" height="1" fill="url(#beam)" opacity="0.3"/>
+
+  <!-- 四角刻度 -->
+  <g stroke="#c6aa7c" stroke-opacity="0.35" stroke-width="1.4" fill="none">
+    <path d="M28 58V28H58"/>
+    <path d="M1572 58V28H1542"/>
+    <path d="M28 942V972H58"/>
+    <path d="M1572 942V972H1542"/>
+  </g>
+</svg>

@@ -1366,6 +1366,7 @@ def gallery_html(albums: list[Album], depth: int) -> str:
             if subtitle and subtitle != album.title
             else ""
         )
+        date_html = f"<span>{e(album.date_range)}</span>" if album.date_range else ""
         return f"""        <article class="archive-item {orientation} reveal">
           <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
             <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
@@ -1376,6 +1377,7 @@ def gallery_html(albums: list[Album], depth: int) -> str:
             {subtitle_html}
             <div class="archive-meta">
               <span>{album.count} 幅影像</span>
+              {date_html}
             </div>
           </div>
         </article>"""
@@ -1395,10 +1397,8 @@ def gallery_html(albums: list[Album], depth: int) -> str:
     year_keys = sorted(by_year, reverse=True)
 
     sections: list[str] = []
-    nav_items: list[str] = []
     for year in year_keys:
         anchor = f"year-{year}"
-        nav_items.append(f'<a href="#{anchor}">{e(year)}</a>')
         cards = chr(10).join(card(a) for a in by_year[year])
         sections.append(f"""    <section class="archive year-group" id="{anchor}" aria-label="{e(year)} 年数码册">
       <div class="shell">
@@ -1411,7 +1411,6 @@ def gallery_html(albums: list[Album], depth: int) -> str:
     </section>""")
 
     if film:
-        nav_items.append('<a href="#film">胶片</a>')
         cards = chr(10).join(card(a) for a in film)
         sections.append(f"""    <section class="archive film-group" id="film" aria-label="胶片册">
       <div class="shell">
@@ -1434,12 +1433,6 @@ def gallery_html(albums: list[Album], depth: int) -> str:
 
     if not sections:
         sections.append('    <section class="archive"><div class="shell"><div class="archive-end reveal"></div></div></section>')
-
-    nav_html = "\n".join(
-        ['    <nav class="year-nav shell" aria-label="年份导航">'] +
-        [f"      {item}" for item in nav_items] +
-        ["    </nav>"]
-    )
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1483,7 +1476,7 @@ def gallery_html(albums: list[Album], depth: int) -> str:
 """
 
 
-def ai_context(albums: list[Album], book_album: str = "", book_count: int = 0) -> str:
+def ai_context(albums: list[Album]) -> str:
     """生成嵌入“问相册”页面的相册资料，随每次构建自动更新。"""
     all_photos: list[Photo] = []
     seen: set[str] = set()
@@ -1532,12 +1525,6 @@ def ai_context(albums: list[Album], book_album: str = "", book_count: int = 0) -
         lines += ["", "【常用镜头】"]
         for name, count in sorted(lenses.items(), key=lambda kv: (-kv[1], kv[0]))[:10]:
             lines.append(f"- {name}：{count} 张")
-    if book_album:
-        lines += [
-            "",
-            "【画册】",
-            f"- 画册默认选片册集：《{book_album}》，当前共选入 {book_count} 张照片。",
-        ]
     lines += [
         "",
         "网站入口：公司内网 http://172.30.10.40:8080/ ，Tailscale http://100.93.37.5:8080/ 。",
@@ -1545,10 +1532,10 @@ def ai_context(albums: list[Album], book_album: str = "", book_count: int = 0) -
     return "\n".join(lines)
 
 
-def ai_page_html(albums: list[Album], book_album: str = "", book_count: int = 0) -> str:
+def ai_page_html(albums: list[Album]) -> str:
     total_photos = sum(a.count for a in albums)
     context_js = json.dumps(
-        ai_context(albums, book_album, book_count), ensure_ascii=False
+        ai_context(albums), ensure_ascii=False
     ).replace("</", "<\\/")
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1581,6 +1568,11 @@ def ai_page_html(albums: list[Album], book_album: str = "", book_count: int = 0)
             <div><strong>{len(albums):02d}</strong><span>册集</span></div>
             <div><strong>{total_photos}</strong><span>影像</span></div>
           </div>
+          <div class="ai-badges" aria-label="运行环境">
+            <span class="ai-badge">RTX 3090 · 24G</span>
+            <span class="ai-badge">Qwen2.5 · 7B / 14B</span>
+            <span class="ai-badge">本地推理 · 不外传</span>
+          </div>
         </aside>
       </div>
     </section>
@@ -1606,14 +1598,29 @@ def ai_page_html(albums: list[Album], book_album: str = "", book_count: int = 0)
         </div>
 
         <div class="ai-suggest" id="ai-suggest">
-          <button type="button">我的相册一共多少张照片？哪一年最多？</button>
-          <button type="button">按相机统计，我拍得最多的是什么？</button>
-          <button type="button">推荐我今天看哪一册？为什么？</button>
-          <button type="button">用画册的主题写一段简短的摄影随笔</button>
+          <button type="button" data-prompt="我的相册一共多少张照片？哪一年最多？">
+            <span class="ai-suggest-tag">DATA · 01</span>
+            <span class="ai-suggest-text">我的相册一共多少张照片？哪一年最多？</span>
+          </button>
+          <button type="button" data-prompt="按相机统计，我拍得最多的是什么？">
+            <span class="ai-suggest-tag">GEAR · 02</span>
+            <span class="ai-suggest-text">按相机统计，我拍得最多的是什么？</span>
+          </button>
+          <button type="button" data-prompt="推荐我今天看哪一册？为什么？">
+            <span class="ai-suggest-tag">PICK · 03</span>
+            <span class="ai-suggest-text">推荐我今天看哪一册？为什么？</span>
+          </button>
+          <button type="button" data-prompt="用画册的主题写一段简短的摄影随笔">
+            <span class="ai-suggest-tag">WRITE · 04</span>
+            <span class="ai-suggest-text">用画册的主题写一段简短的摄影随笔</span>
+          </button>
         </div>
 
         <form class="ai-form" id="ai-form">
-          <textarea id="ai-input" class="ai-input" rows="1" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）" aria-label="输入问题"></textarea>
+          <div class="ai-input-wrap">
+            <span class="ai-input-prompt" aria-hidden="true">&gt;</span>
+            <textarea id="ai-input" class="ai-input" rows="1" placeholder="输入问题，向本地模型提问…（Enter 发送，Shift+Enter 换行）" aria-label="输入问题"></textarea>
+          </div>
           <button type="submit" class="ai-send" id="ai-send">发送</button>
         </form>
       </div>
@@ -2315,19 +2322,7 @@ def main() -> None:
             return
         print("没有找到包含照片的册集文件夹，生成空白相册。")
         write_if_changed(output / "gallery.html", gallery_html([], depth))
-        write_if_changed(
-            output / "book.html",
-            book_html([], {
-                "title": "水上行走影像",
-                "author": "水上行走",
-                "year": str(datetime.now().year),
-                "album": book_photos.load(args.config)["album"],
-            }),
-        )
-        write_if_changed(
-            output / "ai.html",
-            ai_page_html([], book_photos.load(args.config)["album"], 0),
-        )
+        write_if_changed(output / "ai.html", ai_page_html([]))
         book_photos.write_manifest(
             output, book_photos.load(args.config)["album"], []
         )
@@ -2356,18 +2351,11 @@ def main() -> None:
             print("  - 跳过（没有可用照片）")
 
     book_config = book_photos.load(args.config)
-    book_meta = {
-        "title": f"{book_config['album']}影像",
-        "author": "水上行走",
-        "year": str(datetime.now().year),
-        "album": book_config["album"],
-    }
 
     if not albums:
         print("所有文件夹都没有可用照片，生成空白相册。")
         write_if_changed(output / "gallery.html", gallery_html([], depth))
-        write_if_changed(output / "book.html", book_html([], book_meta))
-        write_if_changed(output / "ai.html", ai_page_html([], book_config["album"], 0))
+        write_if_changed(output / "ai.html", ai_page_html([]))
         book_photos.write_manifest(output, book_config["album"], [])
         return
 
@@ -2375,13 +2363,11 @@ def main() -> None:
     albums.sort(key=lambda a: (a.year or "", a.title), reverse=True)
 
     book_selected = select_book_photos(albums, book_config)
-    print(f"画册：默认《{book_config['album']}》+ 手动添加 {len(book_config['added'])} 张 → {len(book_selected)} 张")
 
-    new_files: set[str] = {"gallery.html", "book.html", "ai.html", book_photos.MANIFEST_NAME}
+    new_files: set[str] = {"gallery.html", "ai.html", book_photos.MANIFEST_NAME}
     pages: dict[str, str] = {
         "gallery.html": gallery_html(albums, depth),
-        "book.html": book_html(book_selected, book_meta),
-        "ai.html": ai_page_html(albums, book_config["album"], len(book_selected)),
+        "ai.html": ai_page_html(albums),
     }
 
     for index, album in enumerate(albums, start=1):
