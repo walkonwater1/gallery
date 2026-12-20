@@ -1,0 +1,279 @@
+/* =========================================================
+   水上行走 SHIGUANG — 问相册 (Local AI)
+   依赖 css/style.css 中的设计变量，仅补充 AI 模块样式
+   ========================================================= */
+
+.page-ai {
+  min-height: 100vh;
+}
+
+.ai-intro .eyebrow {
+  margin-bottom: 0.25rem;
+}
+
+.ai-shell {
+  padding-bottom: clamp(4rem, 9vw, 8rem);
+}
+
+.ai-panel {
+  border: 1px solid var(--line);
+  background: var(--paper-soft);
+  box-shadow: 0 30px 70px -50px rgba(29, 28, 24, 0.45);
+}
+
+.ai-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.85rem clamp(1rem, 3vw, 1.75rem);
+  border-bottom: 1px solid var(--line-light);
+  background: var(--paper);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.ai-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.ai-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6f8b6a;
+  box-shadow: 0 0 0 3px rgba(111, 139, 106, 0.16);
+}
+
+.ai-status.is-busy .ai-status-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(154, 92, 59, 0.16);
+  animation: ai-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ai-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ai-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.ai-model-label {
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  color: var(--muted-light);
+}
+
+.ai-model {
+  font: inherit;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  background: var(--white);
+  border: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  border-radius: 0;
+}
+
+.ai-clear {
+  font: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: 0.38rem 0.75rem;
+  cursor: pointer;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.ai-clear:hover {
+  color: var(--accent);
+  border-color: var(--accent-soft);
+}
+
+.ai-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  height: clamp(340px, 46vh, 540px);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  background: var(--paper-soft);
+}
+
+.ai-messages::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ai-messages::-webkit-scrollbar-thumb {
+  background: var(--line);
+}
+
+.ai-msg {
+  max-width: min(86%, 46rem);
+  font-size: 0.92rem;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-who {
+  margin-bottom: 0.3rem !important;
+  font-family: var(--font-latin);
+  font-size: 0.64rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted-light);
+}
+
+.ai-msg--bot {
+  align-self: flex-start;
+  padding: 0.95rem 1.15rem;
+  background: var(--white);
+  border: 1px solid var(--line-light);
+}
+
+.ai-msg--bot .ai-who {
+  color: var(--accent);
+}
+
+.ai-msg--user {
+  align-self: flex-end;
+  padding: 0.8rem 1.1rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.ai-msg--pending {
+  color: var(--muted);
+}
+
+.ai-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0 clamp(1rem, 3vw, 2rem) 1.1rem;
+}
+
+.ai-suggest[hidden] {
+  display: none;
+}
+
+.ai-suggest button {
+  padding: 0.5rem 0.9rem;
+  font: inherit;
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.ai-suggest button:hover {
+  color: var(--accent);
+  border-color: var(--accent-soft);
+  background: var(--white);
+}
+
+.ai-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+  border-top: 1px solid var(--line-light);
+  background: var(--paper);
+}
+
+.ai-input {
+  flex: 1;
+  min-height: 48px;
+  max-height: 150px;
+  resize: none;
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.ai-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ai-send {
+  flex-shrink: 0;
+  padding: 0.78rem 1.5rem;
+  font: inherit;
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  color: var(--paper);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  cursor: pointer;
+  transition: background 0.25s ease, border-color 0.25s ease, opacity 0.25s ease;
+}
+
+.ai-send:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ai-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ai-note {
+  margin-top: 1rem;
+  font-size: 0.72rem;
+  line-height: 1.8;
+  letter-spacing: 0.04em;
+  color: var(--muted-light);
+}
+
+.ai-error {
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .ai-intro .page-intro-head {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-msg {
+    max-width: 94%;
+  }
+
+  .ai-panel-head {
+    align-items: flex-start;
+  }
+
+  .ai-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ai-send {
+    width: 100%;
+    padding: 0.85rem 1rem;
+  }
+}
