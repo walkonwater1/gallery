@@ -23,12 +23,14 @@
   var suggestEl = document.getElementById("ai-suggest");
   var statusEl = root.querySelector(".ai-status");
   var statusText = document.getElementById("ai-status-text");
+  var modeBtns = root.querySelectorAll(".ai-mode-btn");
 
   if (!messagesEl || !form || !input || !sendBtn || !modelSel) return;
 
   var welcomeHTML = messagesEl.innerHTML;
   var history = [];
   var busy = false;
+  var mode = "chat";
 
   function systemPrompt() {
     return (
@@ -45,6 +47,28 @@
     if (statusEl) statusEl.classList.toggle("is-busy", !!isBusy);
   }
 
+  function idleStatusText() {
+    return mode === "agent" ? "Agent · 7B 路由 / 14B 规划" : "本地模型 · 就绪";
+  }
+
+  function busyStatusText() {
+    return mode === "agent" ? "Agent 处理中…" : "本地模型思考中…";
+  }
+
+  function setMode(next) {
+    mode = next === "agent" ? "agent" : "chat";
+    root.classList.toggle("is-agent", mode === "agent");
+    modeBtns.forEach(function (btn) {
+      var active = btn.getAttribute("data-ai-mode") === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    try {
+      localStorage.setItem("ai-mode", mode);
+    } catch (e) {}
+    if (!busy) setStatus(idleStatusText(), false);
+  }
+
   function scrollToBottom() {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
@@ -55,7 +79,7 @@
     if (role !== "user") {
       var who = document.createElement("p");
       who.className = "ai-who";
-      who.textContent = "画册助手";
+      who.textContent = mode === "agent" ? "本地 Agent" : "画册助手";
       wrap.appendChild(who);
     }
     var body = document.createElement("p");
@@ -76,7 +100,7 @@
     busy = state;
     sendBtn.disabled = state;
     input.disabled = state;
-    setStatus(state ? "本地模型思考中…" : "本地模型 · 就绪", state);
+    setStatus(state ? busyStatusText() : idleStatusText(), state);
   }
 
   function loadModels() {
@@ -129,12 +153,12 @@
       return "当前网络无法调用 AI 接口（仅 Tailscale 内网开放）。请通过 http://100.93.37.5:8080/ai.html 访问。";
     }
     if (status === 502 || status === 504) {
-      return "3090 主机上的本地模型暂时不可用，请稍后再试。";
+      return "本地服务暂时不可用，请确认 3090 上的 Ollama 与 H618 上的 local-agent 正在运行。";
     }
-    return "请求失败（HTTP " + status + "），请确认 3090 主机上的 Ollama 正在运行。";
+    return "请求失败（HTTP " + status + "），请稍后再试。";
   }
 
-  function ask(text) {
+  function askChat(text) {
     if (busy || !text.trim()) return;
     history.push({ role: "user", content: text });
     addMessage("user", text);
@@ -219,6 +243,147 @@
       });
   }
 
+  function addTrace() {
+    var details = document.createElement("details");
+    details.className = "ai-trace";
+    details.open = true;
+    var summary = document.createElement("summary");
+    summary.textContent = "Agent 执行轨迹";
+    details.appendChild(summary);
+    messagesEl.appendChild(details);
+    scrollToBottom();
+    return details;
+  }
+
+  function traceLine(details, label, text) {
+    var row = document.createElement("div");
+    row.className = "ai-trace-line";
+    var tag = document.createElement("span");
+    tag.className = "ai-trace-tag";
+    tag.textContent = label;
+    var pre = document.createElement("pre");
+    pre.textContent = text;
+    row.appendChild(tag);
+    row.appendChild(pre);
+    details.appendChild(row);
+    scrollToBottom();
+  }
+
+  function askAgent(text) {
+    if (busy || !text.trim()) return;
+    var prior = history.slice();
+    history.push({ role: "user", content: text });
+    addMessage("user", text);
+    var trace = addTrace();
+    var botEl = addMessage("bot", "…");
+    botEl.classList.add("ai-msg--pending");
+    var bodyEl = botEl.querySelector(".ai-body");
+    setBusy(true);
+    setStatus("Agent 路由中…", true);
+    var answered = false;
+
+    fetch("/agent/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, history: prior })
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error(failureHint(res.status));
+        var reader = res.body.getReader();
+        var decoder = new TextDecoder();
+        var buffer = "";
+
+        function pump() {
+          return reader.read().then(function (chunk) {
+            if (chunk.done) return;
+            buffer += decoder.decode(chunk.value, { stream: true });
+            var idx;
+            while ((idx = buffer.indexOf("\n")) >= 0) {
+              var line = buffer.slice(0, idx).trim();
+              buffer = buffer.slice(idx + 1);
+              if (!line) continue;
+              var data;
+              try {
+                data = JSON.parse(line);
+              } catch (e) {
+                continue;
+              }
+              if (data.type === "route") {
+                traceLine(
+                  trace,
+                  "ROUTE",
+                  data.need_tools
+                    ? "需要工具 → " + (data.model || "14B")
+                    : "无需工具 → 7B 直接回答"
+                );
+                setStatus(data.need_tools ? "Agent 规划中…" : "7B 思考中…", true);
+              } else if (data.type === "tool_call") {
+                var argsText = "";
+                try {
+                  argsText = JSON.stringify(data.arguments || {});
+                } catch (e) {
+                  argsText = String(data.arguments || "");
+                }
+                traceLine(trace, "CALL", (data.name || "tool") + " " + argsText);
+                setStatus("调用工具：" + (data.name || ""), true);
+              } else if (data.type === "tool_result") {
+                var resultText = "";
+                try {
+                  resultText = typeof data.result === "string"
+                    ? data.result
+                    : JSON.stringify(data.result);
+                } catch (e) {
+                  resultText = String(data.result || "");
+                }
+                traceLine(trace, "RESULT", resultText.slice(0, 700));
+              } else if (data.type === "answer") {
+                var content = data.content || "（没有收到回复）";
+                botEl.classList.remove("ai-msg--pending");
+                bodyEl.textContent = content;
+                history.push({ role: "assistant", content: content });
+                answered = true;
+                scrollToBottom();
+              } else if (data.type === "error") {
+                botEl.classList.remove("ai-msg--pending");
+                bodyEl.textContent = data.message || "Agent 执行出错";
+                bodyEl.classList.add("ai-error");
+                scrollToBottom();
+              }
+            }
+            return pump();
+          });
+        }
+
+        return pump();
+      })
+      .catch(function (err) {
+        botEl.classList.remove("ai-msg--pending");
+        bodyEl.textContent =
+          err && err.message ? err.message : "请求失败，请稍后再试。";
+        bodyEl.classList.add("ai-error");
+      })
+      .then(function () {
+        botEl.classList.remove("ai-msg--pending");
+        if (!answered) {
+          if (!bodyEl.classList.contains("ai-error") && !bodyEl.textContent) {
+            bodyEl.textContent = "（没有收到回复，请稍后再试）";
+          }
+          history.pop();
+        }
+        if (!trace.querySelector(".ai-trace-line")) {
+          trace.remove();
+        }
+        setBusy(false);
+        input.focus();
+      });
+  }
+
+  function ask(text) {
+    if (busy || !text.trim()) return;
+    if (mode === "agent") askAgent(text);
+    else askChat(text);
+  }
+
   function resetChat() {
     if (busy) return;
     history = [];
@@ -261,6 +426,20 @@
   }
 
   if (clearBtn) clearBtn.addEventListener("click", resetChat);
+
+  if (modeBtns.length) {
+    modeBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (busy) return;
+        setMode(btn.getAttribute("data-ai-mode"));
+      });
+    });
+    var savedMode = null;
+    try {
+      savedMode = localStorage.getItem("ai-mode");
+    } catch (e) {}
+    setMode(savedMode === "agent" ? "agent" : "chat");
+  }
 
   modelSel.addEventListener("change", function () {
     try {

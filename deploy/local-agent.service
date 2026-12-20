@@ -1,0 +1,16 @@
+[Unit]
+Description=Local AI Agent (H618 orchestrator + 3090 Ollama)
+After=network.target album-api.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/lixin/digital_album/agent
+ExecStart=/usr/bin/python3 /root/lixin/digital_album/agent/agent_server.py --host 127.0.0.1 --port 8771
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

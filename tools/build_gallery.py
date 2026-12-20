@@ -1582,6 +1582,10 @@ def ai_page_html(albums: list[Album]) -> str:
         <div class="ai-panel-head">
           <span class="ai-status"><i class="ai-status-dot" aria-hidden="true"></i><span id="ai-status-text">本地模型 · 就绪</span></span>
           <span class="ai-controls">
+            <span class="ai-mode-switch" role="group" aria-label="对话模式">
+              <button type="button" class="ai-mode-btn is-active" data-ai-mode="chat" aria-pressed="true">问答</button>
+              <button type="button" class="ai-mode-btn" data-ai-mode="agent" aria-pressed="false">Agent</button>
+            </span>
             <label class="ai-model-label" for="ai-model">模型</label>
             <select id="ai-model" class="ai-model" aria-label="选择模型">
               <option value="qwen2.5:7b">Qwen2.5-7B</option>

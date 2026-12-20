@@ -546,3 +546,105 @@ body.page-ai .page-stats strong {
     animation: none;
   }
 }
+
+/* ---------- Agent 模式切换与执行轨迹 ---------- */
+.ai-mode-switch {
+  display: inline-flex;
+  border: 1px solid rgba(198, 170, 124, 0.28);
+  background: rgba(12, 11, 9, 0.7);
+}
+
+.ai-mode-btn {
+  padding: 0.32rem 0.72rem;
+  font: inherit;
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-right: 1px solid rgba(198, 170, 124, 0.18);
+  cursor: pointer;
+  transition: color 0.25s ease, background 0.25s ease;
+}
+
+.ai-mode-btn:last-child {
+  border-right: 0;
+}
+
+.ai-mode-btn:hover {
+  color: var(--ink);
+}
+
+.ai-mode-btn.is-active {
+  color: #141310;
+  background: linear-gradient(135deg, #dcc294, #b9955f);
+}
+
+#ai-chat.is-agent .ai-model-label,
+#ai-chat.is-agent #ai-model {
+  display: none;
+}
+
+.ai-trace {
+  align-self: stretch;
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border: 1px dashed rgba(198, 170, 124, 0.25);
+  background: rgba(9, 8, 7, 0.55);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.ai-trace summary {
+  cursor: pointer;
+  font-family: var(--font-latin);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  color: var(--accent);
+  list-style: none;
+}
+
+.ai-trace summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-trace summary::before {
+  content: "▸ ";
+}
+
+.ai-trace[open] summary::before {
+  content: "▾ ";
+}
+
+.ai-trace-line {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(241, 236, 223, 0.06);
+}
+
+.ai-trace-tag {
+  flex-shrink: 0;
+  min-width: 3.6rem;
+  padding-top: 0.1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.ai-trace-line pre {
+  flex: 1;
+  min-width: 0;
+  max-height: 150px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.65rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
