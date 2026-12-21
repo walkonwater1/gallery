@@ -1375,18 +1375,28 @@ def gallery_html(albums: list[Album], depth: int) -> str:
             if subtitle and subtitle != album.title
             else ""
         )
-        return f"""        <article class="archive-item {orientation} reveal">
-          <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
-            <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
-                 width="{cover["w"]}" height="{cover["h"]}" loading="lazy" decoding="async">
-          </a>
-          <div class="archive-copy">
+        copy_html = f"""<div class="archive-copy">
             <h2>{e(album.title)}</h2>
             {subtitle_html}
             <div class="archive-meta">
               <span>{album.count} 幅影像</span>
             </div>
-          </div>
+          </div>"""
+        if orientation == "is-portrait":
+            # 竖幅：文字放在固定封面框内右侧的空余处
+            body_html = f"""          <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
+            <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
+                 width="{cover["w"]}" height="{cover["h"]}" loading="lazy" decoding="async">
+            {copy_html}
+          </a>"""
+        else:
+            body_html = f"""          <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
+            <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
+                 width="{cover["w"]}" height="{cover["h"]}" loading="lazy" decoding="async">
+          </a>
+          {copy_html}"""
+        return f"""        <article class="archive-item {orientation} reveal">
+{body_html}
         </article>"""
 
     digital = [a for a in albums if a.rel == "数码" or a.rel.startswith("数码/")]
