@@ -20,6 +20,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -33,9 +34,10 @@ DEFAULT_CACHE = Path(__file__).resolve().parent.parent / ".gallery-cache" / "man
 OLLAMA_BASE = os.environ.get("OLLAMA_BASE", "http://172.30.10.18:11434").rstrip("/")
 VISION_MODEL = os.environ.get("VISION_MODEL", "llava:7b")
 PROMPT = (
-    "用一句简洁的中文（15到30字）客观描述这张照片的画面内容："
-    "主体是什么、在什么场景、大致什么时间或光线。"
-    "只输出描述本身，不要解释，不要前缀。"
+    "Write a short Chinese caption for this photo in 2 sentences (about 20-45 Chinese characters total). "
+    "Only state what is directly visible: the subject, the setting and the light. "
+    "Do not start with 这张照片/图片/画面 or 这是一张, do not use words like 展示/显示/表明/看起来/可能/似乎, "
+    "do not explain or guess. Output the caption only."
 )
 SAVE_EVERY = 20
 _write_lock = threading.Lock()
@@ -51,7 +53,7 @@ def describe_image(image_path: Path, timeout: int = 180) -> str:
         "model": VISION_MODEL,
         "messages": [{"role": "user", "content": PROMPT, "images": [data]}],
         "stream": False,
-        "options": {"temperature": 0.2, "num_predict": 96},
+        "options": {"temperature": 0.2, "num_predict": 140},
     }
     req = urllib.request.Request(
         OLLAMA_BASE + "/api/chat",
@@ -61,10 +63,61 @@ def describe_image(image_path: Path, timeout: int = 180) -> str:
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         doc = json.loads(resp.read().decode("utf-8"))
     text = (doc.get("message", {}).get("content") or "").strip()
-    # 去掉可能的引号和换行
-    text = text.strip('"“”。 ').replace("\n", " ")
-    return text
+    return clean_caption(text)
 
+
+def clean_caption(text: str) -> str:
+    """去掉模型爱写的套话开头、推测句与填充句，只保留 1-2 句画面事实。"""
+    text = text.strip('"“”。 ').replace("\n", " ").strip()
+    # 套话开头：这张照片展示了… / 这是一张…照片，显示了…
+    text = re.sub(
+        r"^(?:这是)?(?:一张|一幅)[^，,。：:]{0,14}(?:照片|图片|图像|画面)[，,：:、\s]*"
+        r"(?:展示|显示|描绘|呈现|拍摄|记录)?(?:了|的是)?[，,：:\s]*",
+        "", text,
+    )
+    text = re.sub(
+        r"^(?:(?:这张|这幅|该|此)?(?:照片|图片|图像|画面)(?:中|里)?"
+        r"(?:展示|显示|描绘|呈现|拍摄|记录|是)?(?:了|的是)?)[，,：:、\s]*",
+        "", text,
+    )
+    meta = re.compile(
+        r"(表明|说明|看起来|可能|似乎|可以?看出?|照片中|画面中|图中|照片本身|不可见|"
+        r"这个景色中|在这张照片|是一种常见|常规的|通常用于|用于种植|用于培育|主要用于)"
+    )
+    sentences = [x.strip() for x in re.split(r"(?<=[。！？!?])", text) if x.strip()]
+    cleaned: list[str] = []
+    for sentence in sentences:
+        body = sentence.rstrip("。！？!? ")
+        clauses = [c.strip() for c in re.split(r"[，,；;]", body) if c.strip()]
+        kept_clauses: list[str] = []
+        for clause in clauses:
+            if len(clause) < 2 or meta.search(clause):
+                continue
+            clause = re.sub(r"^(?:可以?看到|还能看到|还能|还)", "", clause).strip()
+            if clause and clause not in kept_clauses:
+                kept_clauses.append(clause)
+        if not kept_clauses:
+            continue
+        joined = "，".join(kept_clauses) + "。"
+        if joined not in cleaned:
+            cleaned.append(joined)
+    if not cleaned:
+        cleaned = [text]
+    out = ""
+    for sentence in cleaned[:2]:
+        candidate = sentence if not out else out + sentence
+        if len(candidate) > 72:
+            if not out:
+                clauses = sentence.rstrip("。").split("，")
+                short = ""
+                for c in clauses:
+                    if len(short) + len(c) + 1 > 70:
+                        break
+                    short = c if not short else short + "，" + c
+                out = (short or sentence[:70]) + "。"
+            break
+        out = candidate
+    return out.strip()
 
 def thumb_path(cache_root: Path, info: dict[str, Any]) -> Path | None:
     outputs = info.get("outputs") or {}
