@@ -65,6 +65,7 @@ DEFAULT_MISSING_CAMERA = "Olympus OM1 50 1.8"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_photos  # noqa: E402
+import city_coords  # noqa: E402
 
 IMAGE_EXTS = {
     ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp",
@@ -1028,6 +1029,7 @@ def header_html(active: str, overlay: bool = False) -> str:
         {nav("index.html", "首页", "Home")}
         {nav("albums.html", "册集", "Albums")}
         {nav("gallery.html", "相册", "Archive")}
+        {nav("map.html", "足迹", "Map")}
         {nav("ai.html", "问相册", "Ask AI")}
         {nav("about.html", "关于", "About")}
       </nav>
@@ -1534,6 +1536,165 @@ def ai_context(albums: list[Album]) -> str:
         "网站入口：公司内网 http://172.30.10.40:8080/ ，Tailscale http://100.93.37.5:8080/ 。",
     ]
     return "\n".join(lines)
+
+
+def map_data(albums: list[Album]) -> dict[str, Any]:
+    """聚合足迹地图数据：地点 -> 照片数 / 年份 / 封面缩略图。"""
+    places: dict[str, dict[str, Any]] = {}
+    years: dict[str, int] = {}
+    cameras: dict[str, int] = {}
+    total = 0
+    for album in albums:
+        rel_parts = str(album.rel).split("/")
+        # 册集路径：数码/2025/成都 或 胶片/Foma Pan 200
+        place = ""
+        if len(rel_parts) >= 3 and rel_parts[0] == "数码":
+            place = rel_parts[2]
+        elif len(rel_parts) >= 2 and rel_parts[0] == "胶片":
+            place = rel_parts[1]
+        if place not in city_coords.CITY_COORDS:
+            place = ""
+        for photo in album.photos:
+            total += 1
+            year = photo.taken_at.strftime("%Y") if photo.taken_at else ""
+            if year:
+                years[year] = years.get(year, 0) + 1
+            cam = (photo.camera or "").strip()
+            if cam:
+                cameras[cam] = cameras.get(cam, 0) + 1
+            if not place:
+                continue
+            item = places.setdefault(place, {
+                "name": place, "count": 0, "years": set(),
+                "cover": "", "albums": set(),
+            })
+            item["count"] += 1
+            if year:
+                item["years"].add(year)
+            item["albums"].add(album.title)
+            if not item["cover"] and photo.outputs.get("480"):
+                item["cover"] = photo.outputs["480"]["path"]
+    points = []
+    for name, item in places.items():
+        lon, lat = city_coords.CITY_COORDS[name]
+        ys = sorted(item["years"])
+        points.append({
+            "name": name,
+            "lon": lon, "lat": lat,
+            "count": item["count"],
+            "years": ys,
+            "span": ys[0] + "–" + ys[-1] if ys else "",
+            "cover": item["cover"],
+            "albums": sorted(item["albums"]),
+        })
+    points.sort(key=lambda p: (-p["count"], p["name"]))
+    return {
+        "total_photos": total,
+        "total_places": len(points),
+        "years": dict(sorted(years.items(), reverse=True)),
+        "top_cameras": [
+            {"name": n, "count": c}
+            for n, c in sorted(cameras.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
+        ],
+        "points": points,
+    }
+
+
+def site_stats_js(albums: list[Album]) -> str:
+    """生成关于页数据看板用的轻量脚本（随构建更新）。"""
+    data = map_data(albums)
+    payload = {
+        "photos": data["total_photos"],
+        "albums": len(albums),
+        "places": data["total_places"],
+        "years": data["years"],
+        "cameras": data["top_cameras"],
+    }
+    js = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+    return f"window.SITE_STATS = {js};\n"
+
+
+def map_page_html(albums: list[Album]) -> str:
+    data = map_data(albums)
+    data_js = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#141310">
+  <title>足迹 · 水上行走</title>
+  <meta name="description" content="在地图上回看「水上行走」相册走过的城市与远方。">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <script>document.documentElement.classList.add("js");</script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/map.css">
+</head>
+<body id="top" class="page-archive page-map">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+{header_html("map.html")}
+
+  <main id="main">
+    <section class="page-intro shell map-intro">
+      <div class="page-intro-head">
+        <div class="reveal">
+          <h1>足迹<small>Where the Light Went</small></h1>
+          <p class="map-lead">每一张照片都记得它去过的地方。把镜头走过的位置摊开，是一段关于远行与停留的地图。</p>
+        </div>
+        <aside class="page-intro-aside reveal reveal-delay-1">
+          <div class="page-stats" aria-label="足迹数据">
+            <div><strong>{data['total_places']}</strong><span>地点</span></div>
+            <div><strong>{data['total_photos']}</strong><span>影像</span></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="shell map-shell" id="map-section">
+      <div class="map-toolbar">
+        <div class="map-filters" id="map-filters" role="group" aria-label="按年份筛选">
+          <button type="button" class="map-filter is-active" data-year="all" aria-pressed="true">全部</button>
+          {''.join(f'<button type="button" class="map-filter" data-year="{y}" aria-pressed="false">{y}</button>' for y in data['years'])}
+        </div>
+        <p class="map-hint">点击地图上的圆点，查看当地照片</p>
+      </div>
+
+      <div class="map-layout">
+        <div class="map-canvas-wrap">
+          <svg class="map-canvas" id="map-canvas" viewBox="0 0 1000 820" role="img" aria-label="中国地图上的拍摄地点">
+            <path class="map-china" id="map-china-path" d=""></path>
+            <g id="map-points"></g>
+          </svg>
+          <div class="map-loading" id="map-loading">地图加载中…</div>
+        </div>
+        <aside class="map-side" aria-label="地点列表">
+          <h2 class="map-side-title">拍摄地点 <span id="map-place-count"></span></h2>
+          <ol class="map-places" id="map-places"></ol>
+        </aside>
+      </div>
+
+      <div class="map-detail" id="map-detail" hidden aria-live="polite">
+        <button type="button" class="map-detail-close" id="map-detail-close" aria-label="关闭">×</button>
+        <div class="map-detail-info">
+          <p class="map-detail-kicker" id="map-detail-span"></p>
+          <h2 id="map-detail-name"></h2>
+          <p class="map-detail-count" id="map-detail-count"></p>
+          <ul class="map-detail-albums" id="map-detail-albums"></ul>
+        </div>
+        <figure class="map-detail-photo" id="map-detail-photo" hidden>
+          <img id="map-detail-img" alt="" loading="lazy">
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <script>window.MAP_DATA = {data_js};</script>
+  <script src="js/map.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
+"""
 
 
 def ai_page_html(albums: list[Album]) -> str:
@@ -2308,7 +2469,9 @@ def main() -> None:
             return
         print("没有找到包含照片的册集文件夹，生成空白相册。")
         write_if_changed(output / "gallery.html", gallery_html([], depth))
+        write_if_changed(output / "map.html", map_page_html([]))
         write_if_changed(output / "ai.html", ai_page_html([]))
+        write_if_changed(output / "js" / "site-stats.js", site_stats_js([]))
         book_photos.write_manifest(
             output, book_photos.load(args.config)["album"], []
         )
@@ -2341,7 +2504,9 @@ def main() -> None:
     if not albums:
         print("所有文件夹都没有可用照片，生成空白相册。")
         write_if_changed(output / "gallery.html", gallery_html([], depth))
+        write_if_changed(output / "map.html", map_page_html([]))
         write_if_changed(output / "ai.html", ai_page_html([]))
+        write_if_changed(output / "js" / "site-stats.js", site_stats_js([]))
         book_photos.write_manifest(output, book_config["album"], [])
         return
 
@@ -2350,10 +2515,15 @@ def main() -> None:
 
     book_selected = select_book_photos(albums, book_config)
 
-    new_files: set[str] = {"gallery.html", "ai.html", book_photos.MANIFEST_NAME}
+    new_files: set[str] = {
+        "gallery.html", "map.html", "ai.html", book_photos.MANIFEST_NAME,
+        "js/site-stats.js",
+    }
     pages: dict[str, str] = {
         "gallery.html": gallery_html(albums, depth),
+        "map.html": map_page_html(albums),
         "ai.html": ai_page_html(albums),
+        "js/site-stats.js": site_stats_js(albums),
     }
 
     for index, album in enumerate(albums, start=1):

@@ -3,6 +3,7 @@
 `build_gallery.py` 会扫描一个照片目录，自动生成：
 
 - `gallery.html`：相册目录
+- `map.html`：足迹地图（在中国地图上按拍摄地点打点）
 - `gallery-<slug>.html`：每册一个页面
 - `assets/generated/<slug>/`：压缩后的网页图片
 
@@ -262,6 +263,16 @@ systemctl restart local-agent
 ```
 
 > 提示：llava:7b 的识别偶尔会有偏差，但用于"按画面找照片"足够。若需更精准，可在升级 3090 的 Ollama 后换用 `qwen2.5-vl` 等新模型（通过 `VISION_MODEL` 指定）。
+
+## 足迹地图
+
+`build_gallery.py` 会生成 `map.html`：在简化的中国地图上按拍摄地点打点，圆点大小对应照片数量，可按年份筛选，点击圆点查看该地的照片数与封面。
+
+- 地点取自册集路径（如 `数码/2025/成都`），经纬度来自 `tools/city_coords.py`；只标注表内的地点，不暴露精确 GPS，符合隐私约定。
+- 地图轮廓是内嵌的简化 SVG（`assets/china-path.json`，由 DataV 国界 GeoJSON 抽稀投影而来），页面零第三方依赖、可离线打开。
+- 关于页的数据看板（`index.html` / `about.html` 里的统计块）读取 `js/site-stats.js`，同样随构建更新。
+
+新增拍摄地点时，在 `tools/city_coords.py` 里补一行 `地点名: (经度, 纬度)`，重新构建即可。
 
 ## 隐私
 

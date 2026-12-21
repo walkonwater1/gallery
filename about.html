@@ -22,6 +22,8 @@
       <nav class="site-nav" id="site-nav" aria-label="主导航">
         <a href="index.html">首页 <span>Home</span></a>
         <a href="albums.html">册集 <span>Albums</span></a>
+        <a href="gallery.html">相册 <span>Archive</span></a>
+        <a href="map.html">足迹 <span>Map</span></a>
         <a href="about.html" aria-current="page">关于 <span>About</span></a>
       </nav>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
@@ -114,6 +116,13 @@
             画册没有后台与账号系统，所有页面均为静态文件，适合个人收藏、作品集展示，
             或作为一份礼物，安静地分享给特定的人。
           </p>
+          <div class="about-stats" id="about-stats" aria-label="画册数据">
+            <div><strong id="stat-photos">—</strong><span>张影像</span></div>
+            <div><strong id="stat-albums">—</strong><span>个册集</span></div>
+            <div><strong id="stat-places">—</strong><span>处足迹</span></div>
+            <div><strong id="stat-years">—</strong><span>年记录</span></div>
+          </div>
+          <p class="about-stats-cameras" id="about-stats-cameras"></p>
           <dl class="instruction-list">
             <div><dt>阅读</dt><dd>向下滚动，按章节翻阅</dd></div>
             <div><dt>查看大图</dt><dd>点击任意照片进入预览</dd></div>
@@ -150,7 +159,9 @@
           <a href="album-city.html">城市切片</a>
           <a href="album-daily.html">日常的光</a>
           <a href="album-snow.html">雪线以北</a>
-        <a href="gallery.html">相册 <span>Archive</span></a>
+          <a href="gallery.html">相册</a>
+          <a href="map.html">足迹地图</a>
+          <a href="ai.html">问相册</a>
           <a href="about.html">关于画册</a>
         </nav>
       </div>
@@ -162,6 +173,26 @@
     </div>
   </footer>
 
+  <script src="js/site-stats.js"></script>
+  <script>
+  (function () {
+    var s = window.SITE_STATS;
+    if (!s) return;
+    function set(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+    set("stat-photos", s.photos || 0);
+    set("stat-albums", s.albums || 0);
+    set("stat-places", s.places || 0);
+    var yrs = s.years || {};
+    var keys = Object.keys(yrs);
+    set("stat-years", keys.length ? (Math.min.apply(null, keys) + "–" + Math.max.apply(null, keys)) : "—");
+    var cam = document.getElementById("about-stats-cameras");
+    if (cam && (s.cameras || []).length) {
+      cam.textContent = "常用器材：" + s.cameras.map(function (c) {
+        return c.name + "（" + c.count + "张）";
+      }).join("、");
+    }
+  })();
+  </script>
   <script src="js/main.js"></script>
 </body>
 </html>

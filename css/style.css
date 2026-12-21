@@ -1341,6 +1341,44 @@ ol {
   margin-top: 1.2rem;
 }
 
+.about-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  margin-top: 1.8rem;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+
+.about-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 1.1rem 0.5rem;
+  background: var(--paper-deep);
+  text-align: center;
+}
+
+.about-stats strong {
+  font-family: var(--font-serif);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.about-stats span {
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.about-stats-cameras {
+  margin-top: 1rem !important;
+  font-size: 0.8rem !important;
+  color: var(--muted-light) !important;
+}
+
 .instruction-list {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

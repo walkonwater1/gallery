@@ -1,0 +1,395 @@
+/* =========================================================
+   水上行走 — 足迹地图 (Where the Light Went)
+   深色美术馆主题，与问相册 / 相册页一致
+   ========================================================= */
+
+.page-map {
+  --map-surface: #171612;
+  --map-surface-2: #111009;
+  --map-ink: #f1ecdf;
+  --map-ink-soft: #d7cfc1;
+  --map-muted: #aaa394;
+  --map-line: rgba(241, 236, 223, 0.16);
+  --map-line-soft: rgba(241, 236, 223, 0.08);
+  --map-accent: #c6aa7c;
+  --map-accent-soft: #ddc9a5;
+  --map-accent-ink: #141310;
+
+  --archive-backdrop: url("../assets/images/city-04.svg");
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--bg-deep);
+}
+
+body.page-map::before {
+  content: "";
+  position: fixed;
+  inset: -6%;
+  z-index: 0;
+  background: var(--archive-backdrop) center 30% / cover no-repeat;
+  filter: grayscale(0.1) sepia(0.14) saturate(0.85) brightness(0.72) contrast(1.05) blur(16px);
+  opacity: 0.9;
+  transform: scale(1.04);
+  pointer-events: none;
+}
+
+body.page-map::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    var(--grain),
+    radial-gradient(120% 110% at 68% 8%, rgba(12, 11, 9, 0) 30%, rgba(12, 11, 9, 0.65) 100%),
+    linear-gradient(180deg,
+      rgba(12, 11, 9, 0.05) 0%,
+      rgba(12, 11, 9, 0.45) 40%,
+      rgba(12, 11, 9, 0.9) 72%,
+      rgba(12, 11, 9, 0.97) 100%);
+  background-size: 160px 160px, auto, auto;
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-blend-mode: soft-light, normal, normal;
+  pointer-events: none;
+}
+
+body.page-map > main {
+  position: relative;
+  z-index: 1;
+}
+
+.map-intro .map-lead {
+  margin-top: 1.4rem;
+  max-width: 46ch;
+  color: var(--map-ink-soft);
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+/* ---------- 工具条 ---------- */
+.map-shell {
+  padding-bottom: 5rem;
+}
+
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.6rem;
+}
+
+.map-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.map-filter {
+  appearance: none;
+  border: 1px solid var(--map-line);
+  background: rgba(23, 22, 18, 0.7);
+  color: var(--map-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  letter-spacing: 0.04em;
+  padding: 0.45rem 0.95rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.map-filter:hover {
+  color: var(--map-ink);
+  border-color: var(--map-accent);
+}
+
+.map-filter.is-active {
+  color: var(--map-accent-ink);
+  background: var(--map-accent);
+  border-color: var(--map-accent);
+}
+
+.map-hint {
+  margin: 0;
+  color: var(--map-muted);
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- 布局 ---------- */
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 1.6rem;
+  align-items: start;
+  background: rgba(17, 16, 9, 0.72);
+  border: 1px solid var(--map-line);
+  border-radius: 14px;
+  padding: 1.5rem;
+  backdrop-filter: blur(8px);
+}
+
+.map-canvas-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.map-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.map-china {
+  fill: rgba(198, 170, 124, 0.06);
+  stroke: rgba(198, 170, 124, 0.34);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.map-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--map-muted);
+  font-size: 0.9rem;
+}
+
+.map-point {
+  cursor: pointer;
+  outline: none;
+}
+
+.map-point-halo {
+  fill: rgba(198, 170, 124, 0.14);
+  transition: fill 0.25s, r 0.25s;
+}
+
+.map-point-dot {
+  fill: var(--map-accent);
+  fill-opacity: 0.82;
+  stroke: var(--map-accent-soft);
+  stroke-width: 1;
+  transition: fill-opacity 0.25s, stroke 0.25s;
+}
+
+.map-point-label {
+  fill: var(--map-ink);
+  font-family: var(--font-serif, serif);
+  font-size: 15px;
+  paint-order: stroke;
+  stroke: rgba(12, 11, 9, 0.85);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.map-point:hover .map-point-dot,
+.map-point:focus .map-point-dot {
+  fill: var(--map-accent-soft);
+  fill-opacity: 1;
+}
+
+.map-point:hover .map-point-halo,
+.map-point:focus .map-point-halo {
+  fill: rgba(198, 170, 124, 0.28);
+}
+
+/* ---------- 地点列表 ---------- */
+.map-side {
+  max-height: 640px;
+  overflow-y: auto;
+  padding-right: 0.4rem;
+}
+
+.map-side-title {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  color: var(--map-ink);
+  letter-spacing: 0.06em;
+}
+
+.map-side-title span {
+  color: var(--map-accent);
+  font-size: 0.85rem;
+  margin-left: 0.4rem;
+}
+
+.map-places {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.map-place button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 0.1rem 0.5rem;
+  text-align: left;
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid var(--map-line-soft);
+  background: transparent;
+  color: var(--map-ink);
+  font: inherit;
+  padding: 0.6rem 0.3rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.map-place button:hover {
+  background: rgba(198, 170, 124, 0.07);
+}
+
+.map-place-name {
+  font-family: var(--font-serif, serif);
+  font-size: 0.98rem;
+}
+
+.map-place-count {
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--map-accent);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.map-place-span {
+  grid-column: 1 / -1;
+  color: var(--map-muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+}
+
+/* ---------- 详情浮层 ---------- */
+.map-detail {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5rem;
+  padding: 2rem;
+  background: rgba(9, 8, 6, 0.86);
+  backdrop-filter: blur(10px);
+}
+
+.map-detail[hidden] {
+  display: none;
+}
+
+.map-detail-close {
+  position: absolute;
+  top: 1.5rem;
+  right: 1.8rem;
+  appearance: none;
+  border: 1px solid var(--map-line);
+  background: transparent;
+  color: var(--map-ink);
+  font-size: 1.6rem;
+  line-height: 1;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.map-detail-close:hover {
+  border-color: var(--map-accent);
+  color: var(--map-accent);
+}
+
+.map-detail-info {
+  max-width: 34ch;
+}
+
+.map-detail-kicker {
+  margin: 0 0 0.6rem;
+  color: var(--map-accent);
+  font-size: 0.82rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.map-detail-info h2 {
+  margin: 0 0 0.8rem;
+  font-family: var(--font-serif, serif);
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 1.1;
+}
+
+.map-detail-count {
+  margin: 0 0 1.2rem;
+  color: var(--map-ink-soft);
+}
+
+.map-detail-albums {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  color: var(--map-muted);
+  font-size: 0.88rem;
+}
+
+.map-detail-albums li::before {
+  content: "— ";
+  color: var(--map-accent);
+}
+
+.map-detail-photo {
+  margin: 0;
+  max-width: min(48vw, 560px);
+}
+
+.map-detail-photo[hidden] {
+  display: none;
+}
+
+.map-detail-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 8px solid #f1ecdf;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  transform: rotate(-1.2deg);
+}
+
+@media (max-width: 900px) {
+  .map-layout {
+    grid-template-columns: 1fr;
+  }
+  .map-side {
+    max-height: 320px;
+  }
+  .map-detail {
+    flex-direction: column;
+    gap: 1.2rem;
+    overflow-y: auto;
+  }
+  .map-detail-photo {
+    max-width: 86vw;
+  }
+}
+
+@media (max-width: 560px) {
+  .map-shell {
+    padding-bottom: 3rem;
+  }
+  .map-layout {
+    padding: 1rem;
+  }
+  .map-point-label {
+    font-size: 20px;
+  }
+}

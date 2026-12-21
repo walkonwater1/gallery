@@ -22,6 +22,7 @@ PREFIX = f'album_{STAMP}-'
 
 def nav_html(active: str) -> str:
     ai = ' aria-current="page"' if active == 'ai' else ''
+    mp = ' aria-current="page"' if active == 'map' else ''
     years = ''.join(
         f'<a href="index.html#year-{y}">{y}</a>' for y in (2026, 2025, 2024, 2023, 2022)
     )
@@ -29,6 +30,7 @@ def nav_html(active: str) -> str:
         '<nav class="site-nav" id="site-nav" aria-label="主导航">'
         f'{years}'
         '<a href="index.html#film">胶片</a>'
+        f'<a href="map.html"{mp}>足迹 <span>Map</span></a>'
         f'<a href="ai.html"{ai}>问相册 <span>Ask AI</span></a>'
         '</nav>'
     )
@@ -42,6 +44,7 @@ def foot_nav_html() -> str:
         '<nav class="footer-nav" aria-label="页脚导航">'
         f'{years}'
         '<a href="index.html#film">胶片</a>'
+        '<a href="map.html">足迹地图</a>'
         '<a href="ai.html">问相册</a>'
         '</nav>'
     )
@@ -59,8 +62,11 @@ def clean(html: str, active: str = 'gallery') -> str:
     html = html.replace('href="gallery.html"', 'href="index.html"')
     html = html.replace('href="css/style.css"', f'href="css/style.css?v={STAMP}"')
     html = html.replace('href="css/ai.css"', f'href="css/ai.css?v={STAMP}"')
+    html = html.replace('href="css/map.css"', f'href="css/map.css?v={STAMP}"')
     html = html.replace('src="js/main.js"', f'src="js/main.js?v={STAMP}"')
     html = html.replace('src="js/ai.js"', f'src="js/ai.js?v={STAMP}"')
+    html = html.replace('src="js/map.js"', f'src="js/map.js?v={STAMP}"')
+    html = html.replace('src="js/site-stats.js"', f'src="js/site-stats.js?v={STAMP}"')
     html = html.replace('href="assets/favicon.svg"', f'href="assets/favicon.svg?v={STAMP}"')
     return html
 
@@ -99,6 +105,22 @@ def main():
             clean(ai_src.read_text(encoding='utf-8'), 'ai'), encoding='utf-8'
         )
         print('写入：ai.html（问相册）')
+
+    map_src = WORK / 'map.html'
+    if map_src.exists():
+        (SITE / 'map.html').write_text(
+            clean(map_src.read_text(encoding='utf-8'), 'map'), encoding='utf-8'
+        )
+        print('写入：map.html（足迹地图）')
+
+    # 关于页：写入统计脚本（供数据看板读取）
+    stats_src = WORK / 'js' / 'site-stats.js'
+    if stats_src.exists():
+        (SITE / 'js').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(stats_src, SITE / 'js' / 'site-stats.js')
+
+    # 足迹地图的 css/map.css、js/map.js、assets/china-path.json 属于静态资源，
+    # 随首次 install-h618.sh 的 rsync 进入站点；日常重建不清理它们。
 
     # 3. 复制生成图：先复制到临时目录，再原子替换，避免中途失败留下残缺目录
     if (WORK / 'assets/generated').exists():
