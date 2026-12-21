@@ -1013,16 +1013,22 @@ def build_album(
 # HTML 渲染
 # ---------------------------------------------------------------------------
 
-def header_html(active: str, overlay: bool = False, show_brand: bool = True) -> str:
+def header_html(
+    active: str,
+    overlay: bool = False,
+    show_brand: bool = True,
+    brand_cn: str = "水上行走",
+    brand_en: str = "WALK ON WATER",
+) -> str:
     def nav(href: str, label: str, en: str) -> str:
         current = ' aria-current="page"' if active == href else ""
         return f'<a href="{href}"{current}>{label} <span>{en}</span></a>'
 
     header_kind = "overlay" if overlay else "paper"
     brand_html = (
-        """      <a class="brand" href="index.html" aria-label="水上行走首页">
-        <span class="brand-cn">水上行走</span>
-        <span class="brand-en">WALK ON WATER</span>
+        f"""      <a class="brand" href="index.html" aria-label="水上行走首页">
+        <span class="brand-cn">{brand_cn}</span>
+        <span class="brand-en">{brand_en}</span>
       </a>
 """
         if show_brand
@@ -1375,28 +1381,18 @@ def gallery_html(albums: list[Album], depth: int) -> str:
             if subtitle and subtitle != album.title
             else ""
         )
-        copy_html = f"""<div class="archive-copy">
+        return f"""        <article class="archive-item {orientation} reveal">
+          <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
+            <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
+                 width="{cover["w"]}" height="{cover["h"]}" loading="lazy" decoding="async">
+          </a>
+          <div class="archive-copy">
             <h2>{e(album.title)}</h2>
             {subtitle_html}
             <div class="archive-meta">
               <span>{album.count} 幅影像</span>
             </div>
-          </div>"""
-        if orientation == "is-portrait":
-            # 竖幅：文字放在固定封面框内右侧的空余处
-            body_html = f"""          <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
-            <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
-                 width="{cover["w"]}" height="{cover["h"]}" loading="lazy" decoding="async">
-            {copy_html}
-          </a>"""
-        else:
-            body_html = f"""          <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
-            <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
-                 width="{cover["w"]}" height="{cover["h"]}" loading="lazy" decoding="async">
-          </a>
-          {copy_html}"""
-        return f"""        <article class="archive-item {orientation} reveal">
-{body_html}
+          </div>
         </article>"""
 
     digital = [a for a in albums if a.rel == "数码" or a.rel.startswith("数码/")]
@@ -1466,17 +1462,9 @@ def gallery_html(albums: list[Album], depth: int) -> str:
 <body id="top" class="page-archive page-gallery">
   <a class="skip-link" href="#main">跳到主要内容</a>
 
-{header_html("gallery.html", show_brand=False)}
+{header_html("gallery.html", brand_en="Walk on Water")}
 
   <main id="main">
-    <section class="page-intro shell">
-      <div class="page-intro-head">
-        <div class="reveal">
-          <h1>水上行走<small>Walk on Water</small></h1>
-        </div>
-      </div>
-    </section>
-
 {chr(10).join(sections)}
   </main>
 
@@ -1651,32 +1639,25 @@ def map_page_html(albums: list[Album]) -> str:
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0a0d14">
-  <title>足迹 · Photo Globe · 水上行走</title>
+  <meta name="theme-color" content="#141310">
+  <title>足迹 · 水上行走</title>
   <meta name="description" content="把走过的路装订成一颗星球。在 3D 地球上回看「水上行走」相册走过的城市与远方。">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <script>document.documentElement.classList.add("js");</script>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/globe.css">
 </head>
-<body class="page-globe">
+<body id="top" class="page-globe">
   <a class="skip-link" href="#globe-stage">跳到地图</a>
 
-  <header class="globe-topbar">
-    <a class="globe-brand" href="gallery.html" aria-label="返回相册">
-      <span class="globe-brand-mark" aria-hidden="true">◉</span>
-      <span class="globe-brand-text">水上行走<small>PHOTO GLOBE</small></span>
-    </a>
-    <p class="globe-tagline">Mems rest within the lens · 把走过的路，装订成一颗星球</p>
-    <nav class="globe-nav" aria-label="主导航">
-      <a href="gallery.html">相册</a>
-      <a href="map.html" aria-current="page">足迹</a>
-      <a href="ai.html">问相册</a>
-    </nav>
-  </header>
+{header_html("map.html")}
 
   <main id="globe-stage" class="globe-stage">
     <canvas id="globe-canvas" aria-label="可旋转的 3D 地球，标注了拍摄地点"></canvas>
+    <div class="globe-heading">
+      <h1>足迹<small>Photo Globe</small></h1>
+      <p>把走过的路，装订成一颗星球</p>
+    </div>
     <div class="globe-vignette" aria-hidden="true"></div>
     <div class="globe-loading" id="globe-loading">正在点亮星球…</div>
 
@@ -1726,6 +1707,7 @@ def map_page_html(albums: list[Album]) -> str:
   </main>
 
   <script>window.MAP_DATA = {data_js};</script>
+  <script src="js/main.js"></script>
   <script src="js/globe.js"></script>
 </body>
 </html>

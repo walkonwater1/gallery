@@ -76,9 +76,9 @@
     // 星球本体：径向渐变模拟球面光影
     var cx = W / 2, cy = H / 2;
     var g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.05, cx, cy, R);
-    g.addColorStop(0, "#1c2b3a");
-    g.addColorStop(0.55, "#111b28");
-    g.addColorStop(1, "#080d16");
+    g.addColorStop(0, "#2a2418");
+    g.addColorStop(0.55, "#191611");
+    g.addColorStop(1, "#0c0b09");
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.fillStyle = g;
@@ -88,16 +88,16 @@
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(143,184,201,0.35)";
+    ctx.strokeStyle = "rgba(198,170,124,0.32)";
     ctx.lineWidth = 1.2;
-    ctx.shadowColor = "rgba(143,184,201,0.5)";
+    ctx.shadowColor = "rgba(198,170,124,0.42)";
     ctx.shadowBlur = 22;
     ctx.stroke();
     ctx.restore();
 
     // 经纬网格
     ctx.save();
-    ctx.strokeStyle = "rgba(143,184,201,0.10)";
+    ctx.strokeStyle = "rgba(198,170,124,0.10)";
     ctx.lineWidth = 1;
     drawGraticule();
     ctx.restore();
@@ -105,7 +105,7 @@
     // 大陆轮廓
     if (landData) {
       ctx.save();
-      ctx.strokeStyle = "rgba(168,196,210,0.55)";
+      ctx.strokeStyle = "rgba(214,193,161,0.52)";
       ctx.lineWidth = 1.1;
       ctx.lineJoin = "round";
       drawLand();
@@ -207,24 +207,24 @@
       // 光晕
       ctx.beginPath();
       ctx.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(230,160,180," + (0.06 * depth) + ")";
+      ctx.fillStyle = "rgba(198,170,124," + (0.08 * depth) + ")";
       ctx.fill();
       ctx.beginPath();
       ctx.arc(p.x, p.y, r * 1.9, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(217,185,138," + (0.16 * depth) + ")";
+      ctx.fillStyle = "rgba(198,170,124," + (0.20 * depth) + ")";
       ctx.fill();
       // 点
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(244,232,210," + (0.7 + p.z * 0.3) + ")";
-      ctx.shadowColor = "rgba(217,185,138,0.9)";
+      ctx.fillStyle = "rgba(241,236,223," + (0.72 + p.z * 0.28) + ")";
+      ctx.shadowColor = "rgba(198,170,124,0.85)";
       ctx.shadowBlur = 10;
       ctx.fill();
       ctx.shadowBlur = 0;
       // 名称（正面且够大时显示）
       if (p.z > 0.45) {
-        ctx.font = "12px 'Songti SC', serif";
-        ctx.fillStyle = "rgba(242,239,230," + (0.55 + p.z * 0.4) + ")";
+        ctx.font = "12px 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', serif";
+        ctx.fillStyle = "rgba(241,236,223," + (0.55 + p.z * 0.4) + ")";
         ctx.fillText(pt.name, p.x + r + 5, p.y + 4);
       }
       projectedPoints.push({ x: p.x, y: p.y, index: data.points.indexOf(pt) });
