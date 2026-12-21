@@ -19,6 +19,7 @@
   var R = 0;                       // 地球半径（像素）
   var activeYear = "all";
   var projectedPoints = [];        // 当前帧可见点，用于命中检测
+  var hoveredIndex = -1;           // 鼠标悬停的 3D 地点
   var autoSpin = true;
 
   function resize() {
@@ -187,6 +188,8 @@
     }
   }
 
+  var LABEL_FONT = "12px 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', serif";
+
   function drawPoints() {
     projectedPoints = [];
     var visible = [];
@@ -195,13 +198,16 @@
       if (activeYear !== "all" && pt.years.indexOf(activeYear) === -1) continue;
       var p = project(toVec(pt.lon, pt.lat));
       if (!p.vis) continue;
-      visible.push({ pt: pt, p: p });
+      visible.push({ pt: pt, p: p, idx: i });
     }
     // 按深度排序，远的先画
     visible.sort(function (a, b) { return a.p.z - b.p.z; });
+    ctx.font = LABEL_FONT;
+    var hovered = null;
+    var labelDepth = zoom > 1.35 ? 0.15 : 0.45;
     for (var k = 0; k < visible.length; k++) {
       var item = visible[k];
-      var p = item.p, pt = item.pt;
+      var p = item.p, pt = item.pt, idx = item.idx;
       var r = 3 + Math.sqrt(pt.count) * 0.6;
       var depth = 0.45 + p.z * 0.55;
       // 光晕
@@ -221,14 +227,55 @@
       ctx.shadowBlur = 10;
       ctx.fill();
       ctx.shadowBlur = 0;
-      // 名称（正面且够大时显示）
-      if (p.z > 0.45) {
-        ctx.font = "12px 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', serif";
+      // 名称（正面且放大后露出更多）
+      var labelVisible = p.z > labelDepth;
+      var labelW = 0;
+      if (labelVisible) {
+        labelW = ctx.measureText(pt.name).width;
         ctx.fillStyle = "rgba(241,236,223," + (0.55 + p.z * 0.4) + ")";
         ctx.fillText(pt.name, p.x + r + 5, p.y + 4);
       }
-      projectedPoints.push({ x: p.x, y: p.y, index: data.points.indexOf(pt) });
+      projectedPoints.push({
+        x: p.x, y: p.y, z: p.z, r: r,
+        labelW: labelW, labelVisible: labelVisible, index: idx
+      });
+      if (idx === hoveredIndex) {
+        hovered = { p: p, r: r, pt: pt, labelW: labelW, labelVisible: labelVisible };
+      }
     }
+    // 悬停高亮：圆环 + 地名
+    if (hovered) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hovered.p.x, hovered.p.y, hovered.r + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(221,201,165,0.95)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.font = LABEL_FONT;
+      ctx.fillStyle = "rgba(238,221,192,0.98)";
+      ctx.fillText(hovered.pt.name, hovered.p.x + hovered.r + 5, hovered.p.y + 4);
+      ctx.restore();
+    }
+  }
+
+  // 命中检测：同时支持光点和地名文字，取最近/最靠前的城市
+  function findPoint3D(mx, my) {
+    var bestIndex = -1, bestScore = 1e9, bestZ = -2;
+    for (var i = 0; i < projectedPoints.length; i++) {
+      var p = projectedPoints[i];
+      var d = Math.hypot(mx - p.x, my - p.y);
+      var score = 1e9;
+      if (d <= 30) score = d;
+      if (p.labelW && mx >= p.x - 12 && mx <= p.x + p.r + 14 + p.labelW && my >= p.y - 14 && my <= p.y + 10) {
+        score = Math.min(score, 1 + Math.abs(my - p.y) * 0.01);
+      }
+      if (score < 1e8 && (score < bestScore - 0.01 || (Math.abs(score - bestScore) <= 0.01 && p.z > bestZ))) {
+        bestScore = score;
+        bestZ = p.z;
+        bestIndex = p.index;
+      }
+    }
+    return bestIndex;
   }
 
   function tick() {
@@ -242,8 +289,114 @@
 
   // ---------- 2D 地图 ----------
   var flatMode = false;
+  var flatPoints = [];
+  var flatView = { x: 0, y: 0, w: 1000, h: 820 };
+  var flatDragging = false, flatMoved = false, flatLastX = 0, flatLastY = 0;
+  var flatHover = -1;
+
+  function applyFlatView() {
+    var svg = document.getElementById("globe-flat-map");
+    if (!svg) return;
+    svg.setAttribute(
+      "viewBox",
+      flatView.x.toFixed(2) + " " + flatView.y.toFixed(2) + " " +
+      flatView.w.toFixed(2) + " " + flatView.h.toFixed(2)
+    );
+  }
+
+  function clampFlatView() {
+    flatView.w = Math.max(120, Math.min(1000, flatView.w));
+    flatView.h = flatView.w * 820 / 1000;
+    flatView.x = Math.max(0, Math.min(1000 - flatView.w, flatView.x));
+    flatView.y = Math.max(0, Math.min(820 - flatView.h, flatView.y));
+  }
+
+  function resetFlatView() {
+    flatView = { x: 0, y: 0, w: 1000, h: 820 };
+    applyFlatView();
+  }
+
+  function clientToFlat(clientX, clientY) {
+    var svg = document.getElementById("globe-flat-map");
+    var pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  function zoomFlatAt(factor, clientX, clientY) {
+    var svg = document.getElementById("globe-flat-map");
+    if (!svg) return;
+    var rect = svg.getBoundingClientRect();
+    if (clientX == null) {
+      clientX = rect.left + rect.width / 2;
+      clientY = rect.top + rect.height / 2;
+    }
+    var p = clientToFlat(clientX, clientY);
+    var nw = Math.max(120, Math.min(1000, flatView.w * factor));
+    var scale = nw / flatView.w;
+    var nh = flatView.h * scale;
+    flatView.x = p.x - (p.x - flatView.x) * scale;
+    flatView.y = p.y - (p.y - flatView.y) * scale;
+    flatView.w = nw;
+    flatView.h = nh;
+    clampFlatView();
+    applyFlatView();
+  }
+
+  function findFlatPoint(clientX, clientY) {
+    var svg = document.getElementById("globe-flat-map");
+    if (!svg) return -1;
+    var p = clientToFlat(clientX, clientY);
+    var ctm = svg.getScreenCTM();
+    var scale = ctm && ctm.a ? ctm.a : 1;
+    var tol = Math.max(12, 22 / scale);
+    var best = -1, bestScore = 1e9, bestCount = -1;
+    for (var i = 0; i < flatPoints.length; i++) {
+      var f = flatPoints[i];
+      var pt = f.pt;
+      if (activeYear !== "all" && pt.years.indexOf(activeYear) === -1) continue;
+      var d = Math.hypot(p.x - f.x, p.y - f.y);
+      var score = 1e9;
+      if (d <= f.r + tol) score = d;
+      var tw = pt.name.length * 15 + 10;
+      if (p.x >= f.x - 8 && p.x <= f.x + f.r + 12 + tw && p.y >= f.y - 15 && p.y <= f.y + 10) {
+        score = Math.min(score, 0.5 + Math.abs(p.y - f.y) * 0.01);
+      }
+      if (score < 1e8 && (score < bestScore - 0.01 || (Math.abs(score - bestScore) <= 0.01 && pt.count > bestCount))) {
+        bestScore = score;
+        bestCount = pt.count;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function setFlatHover(idx) {
+    if (flatHover === idx) return;
+    if (flatHover >= 0 && flatPoints[flatHover] && flatPoints[flatHover].g) {
+      flatPoints[flatHover].g.classList.remove("is-hover");
+    }
+    flatHover = idx;
+    if (idx >= 0 && flatPoints[idx] && flatPoints[idx].g) {
+      flatPoints[idx].g.classList.add("is-hover");
+    }
+    var svg = document.getElementById("globe-flat-map");
+    if (svg) svg.style.cursor = idx >= 0 ? "pointer" : (flatView.w < 999 ? "grab" : "default");
+  }
+
+  function updateFlatFilter() {
+    for (var i = 0; i < flatPoints.length; i++) {
+      var f = flatPoints[i];
+      var show = activeYear === "all" || f.pt.years.indexOf(activeYear) !== -1;
+      if (f.g) f.g.style.display = show ? "" : "none";
+    }
+    if (flatHover >= 0) setFlatHover(-1);
+  }
+
   function initFlat() {
-    if (!document.getElementById("globe-flat-map")) return;
+    var svg = document.getElementById("globe-flat-map");
+    if (!svg) return;
     var chinaPath = document.getElementById("globe-flat-china");
     var layer = document.getElementById("globe-flat-points");
     fetch("assets/china-path.json")
@@ -251,24 +404,80 @@
       .then(function (d) { if (chinaPath) chinaPath.setAttribute("d", d.path || ""); })
       .catch(function () {});
     var LON0 = 73.0, LON1 = 135.5, LAT0 = 17.5, LAT1 = 54.5;
-    data.points.forEach(function (pt, idx) {
+    flatPoints = [];
+    data.points.forEach(function (pt) {
       var x = (pt.lon - LON0) / (LON1 - LON0) * 1000;
       var y = (LAT1 - pt.lat) / (LAT1 - LAT0) * 820;
+      var r = 4 + Math.sqrt(pt.count) * 0.9;
       var g = document.createElementNS("http://www.w3.org/2000/svg", "g");
       g.setAttribute("class", "globe-flat-point");
       g.setAttribute("transform", "translate(" + x.toFixed(1) + "," + y.toFixed(1) + ")");
-      var r = 4 + Math.sqrt(pt.count) * 0.9;
+      // 透明大热区：小城市也容易点中
+      var hit = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      hit.setAttribute("class", "globe-flat-hit");
+      hit.setAttribute("r", Math.max(r + 8, 16).toFixed(1));
       var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      c.setAttribute("class", "globe-flat-dot");
       c.setAttribute("r", r.toFixed(1));
       var t = document.createElementNS("http://www.w3.org/2000/svg", "text");
       t.setAttribute("x", (r + 5).toFixed(1));
       t.setAttribute("y", "4");
       t.textContent = pt.name;
+      g.appendChild(hit);
       g.appendChild(c);
       g.appendChild(t);
-      g.addEventListener("click", function () { openGallery(pt); });
       layer.appendChild(g);
+      flatPoints.push({ x: x, y: y, r: r, pt: pt, g: g });
     });
+    applyFlatView();
+    updateFlatFilter();
+
+    svg.addEventListener("pointerdown", function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      flatDragging = true;
+      flatMoved = false;
+      flatLastX = e.clientX;
+      flatLastY = e.clientY;
+      try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    svg.addEventListener("pointermove", function (e) {
+      if (flatDragging) {
+        var dx = e.clientX - flatLastX, dy = e.clientY - flatLastY;
+        if (Math.abs(dx) + Math.abs(dy) > 2) flatMoved = true;
+        if (flatMoved && flatView.w < 1000) {
+          var ctm = svg.getScreenCTM();
+          var sx = ctm && ctm.a ? ctm.a : 1;
+          var sy = ctm && ctm.d ? ctm.d : 1;
+          flatView.x -= dx / sx;
+          flatView.y -= dy / sy;
+          clampFlatView();
+          applyFlatView();
+          setFlatHover(-1);
+        }
+        flatLastX = e.clientX;
+        flatLastY = e.clientY;
+        return;
+      }
+      setFlatHover(findFlatPoint(e.clientX, e.clientY));
+    });
+    svg.addEventListener("pointerup", function (e) {
+      if (!flatDragging) return;
+      flatDragging = false;
+      if (!flatMoved) {
+        var idx = findFlatPoint(e.clientX, e.clientY);
+        if (idx >= 0) openGallery(flatPoints[idx].pt);
+      }
+    });
+    svg.addEventListener("pointercancel", function () { flatDragging = false; });
+    svg.addEventListener("pointerleave", function () {
+      if (!flatDragging) setFlatHover(-1);
+    });
+    svg.addEventListener("wheel", function (e) {
+      if (!flatMode) return;
+      e.preventDefault();
+      zoomFlatAt(e.deltaY > 0 ? 1.18 : 0.85, e.clientX, e.clientY);
+      setFlatHover(findFlatPoint(e.clientX, e.clientY));
+    }, { passive: false });
   }
 
   // ---------- 画廊 ----------
@@ -322,10 +531,15 @@
         dragging = true; moved = false;
         lastX = e.clientX; lastY = e.clientY;
         autoSpin = false;
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       });
       canvas.addEventListener("pointermove", function (e) {
-        if (!dragging) return;
+        if (!dragging) {
+          var rect = canvas.getBoundingClientRect();
+          hoveredIndex = findPoint3D(e.clientX - rect.left, e.clientY - rect.top);
+          canvas.style.cursor = hoveredIndex >= 0 ? "pointer" : "grab";
+          return;
+        }
         var dx = e.clientX - lastX, dy = e.clientY - lastY;
         if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
         lon -= dx * 0.35;
@@ -338,29 +552,33 @@
         if (!moved) {
           var rect = canvas.getBoundingClientRect();
           var mx = e.clientX - rect.left, my = e.clientY - rect.top;
-          var best = null, bestD = 26;
-          for (var i = 0; i < projectedPoints.length; i++) {
-            var p = projectedPoints[i];
-            var d = Math.hypot(p.x - mx, p.y - my);
-            if (d < bestD) { bestD = d; best = p; }
-          }
-          if (best) openGallery(data.points[best.index]);
+          var hitIndex = findPoint3D(mx, my);
+          if (hitIndex >= 0) openGallery(data.points[hitIndex]);
+        }
+      });
+      canvas.addEventListener("pointerleave", function () {
+        if (!dragging) {
+          hoveredIndex = -1;
+          canvas.style.cursor = "grab";
         }
       });
       canvas.addEventListener("wheel", function (e) {
         e.preventDefault();
-        zoom = Math.max(0.55, Math.min(2.6, zoom - e.deltaY * 0.001));
+        zoom = Math.max(0.55, Math.min(4, zoom - e.deltaY * 0.001));
         R = Math.min(W, H) * 0.36 * zoom;
       }, { passive: false });
     }
 
     document.getElementById("globe-zoom-in").addEventListener("click", function () {
-      zoom = Math.min(2.6, zoom + 0.2); R = Math.min(W, H) * 0.36 * zoom;
+      if (flatMode) { zoomFlatAt(0.8); setFlatHover(-1); return; }
+      zoom = Math.min(4, zoom + 0.25); R = Math.min(W, H) * 0.36 * zoom;
     });
     document.getElementById("globe-zoom-out").addEventListener("click", function () {
-      zoom = Math.max(0.55, zoom - 0.2); R = Math.min(W, H) * 0.36 * zoom;
+      if (flatMode) { zoomFlatAt(1.25); setFlatHover(-1); return; }
+      zoom = Math.max(0.55, zoom - 0.25); R = Math.min(W, H) * 0.36 * zoom;
     });
     document.getElementById("globe-reset").addEventListener("click", function () {
+      if (flatMode) { resetFlatView(); setFlatHover(-1); return; }
       lon = 104; lat = 32; zoom = 1; R = Math.min(W, H) * 0.36; autoSpin = true;
     });
     document.getElementById("globe-toggle").addEventListener("click", function () {
@@ -369,6 +587,12 @@
       flat.hidden = !flatMode;
       this.textContent = flatMode ? "3D" : "2D";
       this.title = flatMode ? "切换 3D 地球" : "切换 2D 地图";
+      if (flatMode) {
+        applyFlatView();
+        updateFlatFilter();
+      } else {
+        setFlatHover(-1);
+      }
     });
     document.getElementById("globe-gallery-close").addEventListener("click", closeGallery);
 
@@ -382,6 +606,7 @@
         b.classList.toggle("is-active", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
       });
+      updateFlatFilter();
     });
 
     window.addEventListener("resize", resize);

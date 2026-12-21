@@ -270,6 +270,9 @@ body.page-globe {
   height: 100%;
   max-width: 1000px;
   max-height: 100%;
+  cursor: default;
+  touch-action: none;
+  user-select: none;
 }
 .globe-flat-china {
   fill: rgba(198, 170, 124, 0.06);
@@ -283,9 +286,25 @@ body.page-globe {
   fill-opacity: 0.85;
   stroke: rgba(241, 236, 223, 0.6);
   stroke-width: 1;
-  transition: fill-opacity 0.2s;
+  transition: fill-opacity 0.2s, stroke-width 0.2s;
 }
-.globe-flat-point:hover circle { fill-opacity: 1; }
+.globe-flat-point .globe-flat-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+}
+.globe-flat-point.is-hover .globe-flat-dot,
+.globe-flat-point:hover .globe-flat-dot {
+  fill: var(--globe-accent-2);
+  fill-opacity: 1;
+  stroke: rgba(241, 236, 223, 0.95);
+  stroke-width: 2.2;
+}
+.globe-flat-point.is-hover text,
+.globe-flat-point:hover text {
+  fill: var(--globe-accent-2);
+  font-weight: 600;
+}
 .globe-flat-point text {
   fill: var(--globe-ink);
   font-size: 15px;
