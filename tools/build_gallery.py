@@ -1539,7 +1539,12 @@ def ai_context(albums: list[Album]) -> str:
 
 
 def map_data(albums: list[Album]) -> dict[str, Any]:
-    """聚合足迹地图数据：地点 -> 照片数 / 年份 / 封面缩略图。"""
+    """聚合足迹地图数据：地点 -> 照片数 / 年份 / 缩略图 / AI 描述 / 画廊采样。
+
+    每个地点额外保留最多 12 张带描述的照片样本，供 3D 地球的照片画廊浮层使用。
+    采样按时间均匀取，避免只显示同一册的连续照片。
+    """
+    MAX_GALLERY = 12
     places: dict[str, dict[str, Any]] = {}
     years: dict[str, int] = {}
     cameras: dict[str, int] = {}
@@ -1566,18 +1571,32 @@ def map_data(albums: list[Album]) -> dict[str, Any]:
                 continue
             item = places.setdefault(place, {
                 "name": place, "count": 0, "years": set(),
-                "cover": "", "albums": set(),
+                "cover": "", "albums": set(), "samples": [],
             })
             item["count"] += 1
             if year:
                 item["years"].add(year)
             item["albums"].add(album.title)
-            if not item["cover"] and photo.outputs.get("480"):
-                item["cover"] = photo.outputs["480"]["path"]
+            thumb = photo.outputs.get("480", {}).get("path") or \
+                photo.outputs.get("1100", {}).get("path") or ""
+            if not item["cover"] and thumb:
+                item["cover"] = thumb
+            if thumb:
+                item["samples"].append({
+                    "path": thumb,
+                    "date": photo.taken_at.strftime("%Y-%m-%d") if photo.taken_at else "",
+                    "desc": (photo.ai_description or "").strip(),
+                    "album": album.title,
+                })
     points = []
     for name, item in places.items():
         lon, lat = city_coords.CITY_COORDS[name]
         ys = sorted(item["years"])
+        samples = item["samples"]
+        # 均匀采样：按索引等距取，保证跨年份/册集分布
+        if len(samples) > MAX_GALLERY:
+            step = len(samples) / MAX_GALLERY
+            samples = [samples[int(i * step)] for i in range(MAX_GALLERY)]
         points.append({
             "name": name,
             "lon": lon, "lat": lat,
@@ -1585,6 +1604,7 @@ def map_data(albums: list[Album]) -> dict[str, Any]:
             "years": ys,
             "span": ys[0] + "–" + ys[-1] if ys else "",
             "cover": item["cover"],
+            "photos": samples,
             "albums": sorted(item["albums"]),
         })
     points.sort(key=lambda p: (-p["count"], p["name"]))
@@ -1617,81 +1637,91 @@ def site_stats_js(albums: list[Album]) -> str:
 def map_page_html(albums: list[Album]) -> str:
     data = map_data(albums)
     data_js = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    year_filters = "".join(
+        f'<button type="button" class="globe-year" data-year="{y}" aria-pressed="false">{y}</button>'
+        for y in data["years"]
+    )
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#141310">
-  <title>足迹 · 水上行走</title>
-  <meta name="description" content="在地图上回看「水上行走」相册走过的城市与远方。">
+  <meta name="theme-color" content="#0a0d14">
+  <title>足迹 · Photo Globe · 水上行走</title>
+  <meta name="description" content="把走过的路装订成一颗星球。在 3D 地球上回看「水上行走」相册走过的城市与远方。">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <script>document.documentElement.classList.add("js");</script>
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/map.css">
+  <link rel="stylesheet" href="css/globe.css">
 </head>
-<body id="top" class="page-archive page-map">
-  <a class="skip-link" href="#main">跳到主要内容</a>
+<body class="page-globe">
+  <a class="skip-link" href="#globe-stage">跳到地图</a>
 
-{header_html("map.html")}
+  <header class="globe-topbar">
+    <a class="globe-brand" href="gallery.html" aria-label="返回相册">
+      <span class="globe-brand-mark" aria-hidden="true">◉</span>
+      <span class="globe-brand-text">水上行走<small>PHOTO GLOBE</small></span>
+    </a>
+    <p class="globe-tagline">Mems rest within the lens · 把走过的路，装订成一颗星球</p>
+    <nav class="globe-nav" aria-label="主导航">
+      <a href="gallery.html">相册</a>
+      <a href="map.html" aria-current="page">足迹</a>
+      <a href="ai.html">问相册</a>
+    </nav>
+  </header>
 
-  <main id="main">
-    <section class="page-intro shell map-intro">
-      <div class="page-intro-head">
-        <div class="reveal">
-          <h1>足迹<small>Where the Light Went</small></h1>
-          <p class="map-lead">每一张照片都记得它去过的地方。把镜头走过的位置摊开，是一段关于远行与停留的地图。</p>
-        </div>
-        <aside class="page-intro-aside reveal reveal-delay-1">
-          <div class="page-stats" aria-label="足迹数据">
-            <div><strong>{data['total_places']}</strong><span>地点</span></div>
-            <div><strong>{data['total_photos']}</strong><span>影像</span></div>
-          </div>
-        </aside>
+  <main id="globe-stage" class="globe-stage">
+    <canvas id="globe-canvas" aria-label="可旋转的 3D 地球，标注了拍摄地点"></canvas>
+    <div class="globe-vignette" aria-hidden="true"></div>
+    <div class="globe-loading" id="globe-loading">正在点亮星球…</div>
+
+    <!-- 左侧：年份时间线 -->
+    <aside class="globe-timeline" aria-label="按年份筛选">
+      <span class="globe-timeline-label">时间线</span>
+      <div class="globe-years" id="globe-years">
+        <button type="button" class="globe-year is-active" data-year="all" aria-pressed="true">全部</button>
+        {year_filters}
       </div>
-    </section>
+      <span class="globe-timeline-hint">拖动地球旋转 · 滚轮缩放 · 点击光点看照片</span>
+    </aside>
 
-    <section class="shell map-shell" id="map-section">
-      <div class="map-toolbar">
-        <div class="map-filters" id="map-filters" role="group" aria-label="按年份筛选">
-          <button type="button" class="map-filter is-active" data-year="all" aria-pressed="true">全部</button>
-          {''.join(f'<button type="button" class="map-filter" data-year="{y}" aria-pressed="false">{y}</button>' for y in data['years'])}
-        </div>
-        <p class="map-hint">点击地图上的圆点，查看当地照片</p>
-      </div>
+    <!-- 右侧：统计 -->
+    <aside class="globe-stats" aria-label="足迹数据">
+      <div><strong>{data['total_places']}</strong><span>地点</span></div>
+      <div><strong>{data['total_photos']}</strong><span>影像</span></div>
+      <div><strong>{len(data['years'])}</strong><span>年份</span></div>
+    </aside>
 
-      <div class="map-layout">
-        <div class="map-canvas-wrap">
-          <svg class="map-canvas" id="map-canvas" viewBox="0 0 1000 820" role="img" aria-label="中国地图上的拍摄地点">
-            <path class="map-china" id="map-china-path" d=""></path>
-            <g id="map-points"></g>
-          </svg>
-          <div class="map-loading" id="map-loading">地图加载中…</div>
-        </div>
-        <aside class="map-side" aria-label="地点列表">
-          <h2 class="map-side-title">拍摄地点 <span id="map-place-count"></span></h2>
-          <ol class="map-places" id="map-places"></ol>
-        </aside>
-      </div>
+    <!-- 右下：悬浮控件 -->
+    <div class="globe-controls" aria-label="地图控制">
+      <button type="button" class="globe-ctrl" id="globe-zoom-in" title="放大" aria-label="放大">＋</button>
+      <button type="button" class="globe-ctrl" id="globe-zoom-out" title="缩小" aria-label="缩小">－</button>
+      <button type="button" class="globe-ctrl" id="globe-reset" title="重置视角" aria-label="重置视角">⟲</button>
+      <button type="button" class="globe-ctrl globe-ctrl-mode" id="globe-toggle" title="切换 2D 地图" aria-label="切换 2D 地图">2D</button>
+    </div>
 
-      <div class="map-detail" id="map-detail" hidden aria-live="polite">
-        <button type="button" class="map-detail-close" id="map-detail-close" aria-label="关闭">×</button>
-        <div class="map-detail-info">
-          <p class="map-detail-kicker" id="map-detail-span"></p>
-          <h2 id="map-detail-name"></h2>
-          <p class="map-detail-count" id="map-detail-count"></p>
-          <ul class="map-detail-albums" id="map-detail-albums"></ul>
-        </div>
-        <figure class="map-detail-photo" id="map-detail-photo" hidden>
-          <img id="map-detail-img" alt="" loading="lazy">
-        </figure>
+    <!-- 2D 地图视图（切换显示） -->
+    <div class="globe-flat" id="globe-flat" hidden>
+      <svg class="globe-flat-map" id="globe-flat-map" viewBox="0 0 1000 820" role="img" aria-label="中国地图上的拍摄地点">
+        <path class="globe-flat-china" id="globe-flat-china" d=""></path>
+        <g id="globe-flat-points"></g>
+      </svg>
+    </div>
+
+    <!-- 地点画廊浮层 -->
+    <section class="globe-gallery" id="globe-gallery" hidden aria-live="polite">
+      <button type="button" class="globe-gallery-close" id="globe-gallery-close" aria-label="关闭">×</button>
+      <div class="globe-gallery-head">
+        <p class="globe-gallery-kicker" id="globe-gallery-span"></p>
+        <h2 id="globe-gallery-name"></h2>
+        <p class="globe-gallery-count" id="globe-gallery-count"></p>
       </div>
+      <div class="globe-gallery-track" id="globe-gallery-track"></div>
     </section>
   </main>
 
   <script>window.MAP_DATA = {data_js};</script>
-  <script src="js/map.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/globe.js"></script>
 </body>
 </html>
 """

@@ -264,13 +264,17 @@ systemctl restart local-agent
 
 > 提示：llava:7b 的识别偶尔会有偏差，但用于"按画面找照片"足够。若需更精准，可在升级 3090 的 Ollama 后换用 `qwen2.5-vl` 等新模型（通过 `VISION_MODEL` 指定）。
 
-## 足迹地图
+## 足迹地图 · Photo Globe
 
-`build_gallery.py` 会生成 `map.html`：在简化的中国地图上按拍摄地点打点，圆点大小对应照片数量，可按年份筛选，点击圆点查看该地的照片数与封面。
+`build_gallery.py` 会生成 `map.html`：一个全屏沉浸式的 **3D 照片地球**（参考 Photo Globe 的交互），纯 Canvas 绘制，零第三方依赖、可离线打开。
 
+- **3D 地球**：`js/globe.js` 用正交投影绘制大陆轮廓、经纬网与城市光点；可拖动旋转、滚轮缩放、自动缓慢旋转，右下角有放大/缩小/重置/2D 切换控件。
+- **照片画廊**：点击城市光点，底部弹出该地的照片画廊，展示最多 12 张带 AI 画面描述的精选照片（横向滚动）。
+- **时间线**：左侧按年份筛选，只显示该年有拍摄的地点。
+- **2D 视图**：切换到简化的中国地图（`assets/china-path.json`），同样可点击地点看画廊。
 - 地点取自册集路径（如 `数码/2025/成都`），经纬度来自 `tools/city_coords.py`；只标注表内的地点，不暴露精确 GPS，符合隐私约定。
-- 地图轮廓是内嵌的简化 SVG（`assets/china-path.json`，由 DataV 国界 GeoJSON 抽稀投影而来），页面零第三方依赖、可离线打开。
-- 关于页的数据看板（`index.html` / `about.html` 里的统计块）读取 `js/site-stats.js`，同样随构建更新。
+- 大陆轮廓数据 `assets/globe-land.json` 由 Natural Earth 世界 GeoJSON 抽稀而来（约 40KB）；中国地图 `assets/china-path.json` 由 DataV 国界 GeoJSON 抽稀投影而来。
+- 关于页的数据看板读取 `js/site-stats.js`，同样随构建更新。
 
 新增拍摄地点时，在 `tools/city_coords.py` 里补一行 `地点名: (经度, 纬度)`，重新构建即可。
 

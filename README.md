@@ -472,6 +472,8 @@ sudo mount -t cifs //NAS-IP/共享名 /mnt/nas \
 | 位置 | 作用 |
 | --- | --- |
 | `tools/ai_caption.py` | 用 3090 视觉模型生成照片中文画面描述，写入 manifest（供「问相册」检索） |
+| `tools/city_coords.py` | 足迹地图地点到经纬度的映射（新增地点在这里补坐标） |
+| `js/globe.js` / `css/globe.css` | 3D 照片地球的渲染与交互 |
 | `find_album_roots()` | 识别第几层文件夹是一册 |
 | `display_title()` / `stable_slug()` | 自动标题、文件名和中文目录兜底 |
 | `build_album()` | 读取 `album.json`、章节发现、封面和排序 |

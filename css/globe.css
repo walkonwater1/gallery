@@ -1,0 +1,425 @@
+/* =========================================================
+   水上行走 — Photo Globe
+   全屏 3D 地球 / 悬浮控件 / 时间线 / 照片画廊
+   零第三方依赖，可离线运行
+   ========================================================= */
+
+:root {
+  --globe-bg: #0a0d14;
+  --globe-bg-2: #0e1420;
+  --globe-ink: #f2efe6;
+  --globe-muted: #9aa3b2;
+  --globe-line: rgba(255, 255, 255, 0.12);
+  --globe-glass: rgba(16, 22, 34, 0.62);
+  --globe-glass-line: rgba(255, 255, 255, 0.1);
+  --globe-accent: #d9b98a;
+  --globe-accent-2: #8fb8c9;
+  --globe-pink: #e6a0b4;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--globe-bg);
+}
+
+body.page-globe {
+  overflow: hidden;
+  color: var(--globe-ink);
+  font-family: "Helvetica Neue", "Noto Sans CJK SC", "PingFang SC", sans-serif;
+}
+
+/* ---------- 顶栏 ---------- */
+.globe-topbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.1rem clamp(1rem, 3vw, 2.4rem);
+  background: linear-gradient(180deg, rgba(6, 9, 15, 0.82), transparent);
+  pointer-events: none;
+}
+.globe-topbar a, .globe-topbar nav { pointer-events: auto; }
+
+.globe-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--globe-ink);
+  text-decoration: none;
+}
+.globe-brand-mark {
+  font-size: 1.4rem;
+  color: var(--globe-accent);
+  line-height: 1;
+}
+.globe-brand-text {
+  font-family: "Songti SC", Georgia, serif;
+  font-size: 1.05rem;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+}
+.globe-brand-text small {
+  display: block;
+  font-family: "Helvetica Neue", sans-serif;
+  font-size: 0.5rem;
+  letter-spacing: 0.32em;
+  color: var(--globe-muted);
+  margin-top: 0.25rem;
+}
+
+.globe-tagline {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  font-family: Georgia, "Songti SC", serif;
+  font-size: 0.82rem;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: var(--globe-muted);
+}
+
+.globe-nav {
+  display: flex;
+  gap: 1.2rem;
+}
+.globe-nav a {
+  color: var(--globe-muted);
+  text-decoration: none;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  transition: color 0.2s;
+}
+.globe-nav a:hover, .globe-nav a[aria-current="page"] { color: var(--globe-ink); }
+.globe-nav a[aria-current="page"] {
+  border-bottom: 1px solid var(--globe-accent);
+  padding-bottom: 2px;
+}
+
+/* ---------- 舞台 ---------- */
+.globe-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 45%, var(--globe-bg-2), var(--globe-bg) 70%);
+}
+.globe-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,0.5), transparent),
+    radial-gradient(1px 1px at 70% 60%, rgba(255,255,255,0.4), transparent),
+    radial-gradient(1.5px 1.5px at 40% 80%, rgba(255,255,255,0.35), transparent),
+    radial-gradient(1px 1px at 85% 20%, rgba(255,255,255,0.4), transparent);
+  background-size: 220px 220px, 300px 300px, 260px 260px, 340px 340px;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+#globe-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+#globe-canvas:active { cursor: grabbing; }
+
+.globe-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(75% 75% at 50% 50%, transparent 55%, rgba(4, 6, 11, 0.75) 100%);
+}
+
+.globe-loading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  color: var(--globe-muted);
+  font-size: 0.85rem;
+  letter-spacing: 0.2em;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+.globe-loading[hidden] { display: none; }
+
+/* ---------- 时间线 ---------- */
+.globe-timeline {
+  position: absolute;
+  left: clamp(1rem, 3vw, 2.4rem);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 130px;
+}
+.globe-timeline-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.32em;
+  color: var(--globe-muted);
+  text-transform: uppercase;
+}
+.globe-years {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 46vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.2) transparent;
+}
+.globe-year {
+  appearance: none;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  color: var(--globe-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  font-family: Georgia, serif;
+  letter-spacing: 0.06em;
+  text-align: left;
+  padding: 0.28rem 0.6rem;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.globe-year:hover { color: var(--globe-ink); }
+.globe-year.is-active {
+  color: var(--globe-ink);
+  border-left-color: var(--globe-accent);
+  background: rgba(217, 185, 138, 0.1);
+}
+.globe-timeline-hint {
+  font-size: 0.62rem;
+  line-height: 1.7;
+  color: rgba(154, 163, 178, 0.6);
+}
+
+/* ---------- 统计 ---------- */
+.globe-stats {
+  position: absolute;
+  left: clamp(1rem, 3vw, 2.4rem);
+  bottom: 2rem;
+  z-index: 20;
+  display: flex;
+  gap: 1.6rem;
+}
+.globe-stats div {
+  display: flex;
+  flex-direction: column;
+}
+.globe-stats strong {
+  font-family: Georgia, serif;
+  font-size: 1.6rem;
+  font-weight: 400;
+  color: var(--globe-ink);
+  line-height: 1;
+}
+.globe-stats span {
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  color: var(--globe-muted);
+  margin-top: 0.35rem;
+}
+
+/* ---------- 悬浮控件 ---------- */
+.globe-controls {
+  position: absolute;
+  right: clamp(1rem, 3vw, 2.4rem);
+  bottom: 2rem;
+  z-index: 25;
+  display: flex;
+  gap: 0.5rem;
+}
+.globe-ctrl {
+  appearance: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px solid var(--globe-glass-line);
+  border-radius: 50%;
+  background: var(--globe-glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--globe-ink);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+}
+.globe-ctrl:hover {
+  border-color: var(--globe-accent);
+  background: rgba(217, 185, 138, 0.16);
+  transform: translateY(-2px);
+}
+.globe-ctrl-mode {
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  width: auto;
+  padding-inline: 0.7rem;
+  border-radius: 1.3rem;
+}
+
+/* ---------- 2D 地图视图 ---------- */
+.globe-flat {
+  position: absolute;
+  inset: 6rem 0 0 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(100% 100% at 50% 40%, #0e1420, #0a0d14);
+}
+.globe-flat[hidden] { display: none; }
+.globe-flat-map {
+  width: min(92vw, 1000px);
+  height: auto;
+}
+.globe-flat-china {
+  fill: rgba(143, 184, 201, 0.06);
+  stroke: rgba(143, 184, 201, 0.4);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.globe-flat-point { cursor: pointer; }
+.globe-flat-point circle {
+  fill: var(--globe-accent);
+  fill-opacity: 0.85;
+  stroke: rgba(255,255,255,0.6);
+  stroke-width: 1;
+  transition: fill-opacity 0.2s;
+}
+.globe-flat-point:hover circle { fill-opacity: 1; }
+.globe-flat-point text {
+  fill: var(--globe-ink);
+  font-size: 15px;
+  font-family: "Songti SC", serif;
+  paint-order: stroke;
+  stroke: rgba(10,13,20,0.85);
+  stroke-width: 3px;
+}
+
+/* ---------- 照片画廊浮层 ---------- */
+.globe-gallery {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(1100px, 94vw);
+  max-height: 62vh;
+  overflow: hidden;
+  padding: 1.6rem clamp(1rem, 3vw, 2.2rem) 2rem;
+  border: 1px solid var(--globe-glass-line);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--globe-glass);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.5);
+  animation: gallery-in 0.4s ease;
+}
+.globe-gallery[hidden] { display: none; }
+@keyframes gallery-in {
+  from { transform: translate(-50%, 30px); opacity: 0; }
+  to { transform: translate(-50%, 0); opacity: 1; }
+}
+.globe-gallery-close {
+  position: absolute;
+  top: 1rem;
+  right: 1.2rem;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--globe-muted);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.globe-gallery-close:hover { color: var(--globe-ink); }
+.globe-gallery-head { margin-bottom: 1.2rem; }
+.globe-gallery-kicker {
+  margin: 0 0 0.3rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  color: var(--globe-accent);
+  text-transform: uppercase;
+}
+.globe-gallery-head h2 {
+  margin: 0;
+  font-family: "Songti SC", Georgia, serif;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  font-weight: 400;
+}
+.globe-gallery-count {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: var(--globe-muted);
+}
+.globe-gallery-track {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 0.8rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.2) transparent;
+}
+.globe-gallery-item {
+  flex: 0 0 auto;
+  width: 190px;
+  margin: 0;
+}
+.globe-gallery-item img {
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #1a2230;
+  transition: transform 0.4s ease;
+}
+.globe-gallery-item:hover img { transform: scale(1.03); }
+.globe-gallery-item figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.7rem;
+  line-height: 1.6;
+  color: var(--globe-muted);
+}
+.globe-gallery-item .gi-date {
+  display: block;
+  color: var(--globe-accent-2);
+  font-family: Georgia, serif;
+  letter-spacing: 0.06em;
+}
+.globe-gallery-empty {
+  color: var(--globe-muted);
+  font-size: 0.85rem;
+  padding: 1rem 0;
+}
+
+@media (max-width: 720px) {
+  .globe-tagline { display: none; }
+  .globe-nav { gap: 0.8rem; }
+  .globe-timeline { max-width: 90px; }
+  .globe-timeline-hint { display: none; }
+  .globe-stats { gap: 1rem; }
+  .globe-gallery { max-height: 55vh; }
+  .globe-gallery-item { width: 140px; }
+  .globe-gallery-item img { height: 100px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .globe-gallery { animation: none; }
+}

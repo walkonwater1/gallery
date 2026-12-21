@@ -63,9 +63,11 @@ def clean(html: str, active: str = 'gallery') -> str:
     html = html.replace('href="css/style.css"', f'href="css/style.css?v={STAMP}"')
     html = html.replace('href="css/ai.css"', f'href="css/ai.css?v={STAMP}"')
     html = html.replace('href="css/map.css"', f'href="css/map.css?v={STAMP}"')
+    html = html.replace('href="css/globe.css"', f'href="css/globe.css?v={STAMP}"')
     html = html.replace('src="js/main.js"', f'src="js/main.js?v={STAMP}"')
     html = html.replace('src="js/ai.js"', f'src="js/ai.js?v={STAMP}"')
     html = html.replace('src="js/map.js"', f'src="js/map.js?v={STAMP}"')
+    html = html.replace('src="js/globe.js"', f'src="js/globe.js?v={STAMP}"')
     html = html.replace('src="js/site-stats.js"', f'src="js/site-stats.js?v={STAMP}"')
     html = html.replace('href="assets/favicon.svg"', f'href="assets/favicon.svg?v={STAMP}"')
     return html
