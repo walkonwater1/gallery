@@ -1013,19 +1013,24 @@ def build_album(
 # HTML 渲染
 # ---------------------------------------------------------------------------
 
-def header_html(active: str, overlay: bool = False) -> str:
+def header_html(active: str, overlay: bool = False, show_brand: bool = True) -> str:
     def nav(href: str, label: str, en: str) -> str:
         current = ' aria-current="page"' if active == href else ""
         return f'<a href="{href}"{current}>{label} <span>{en}</span></a>'
 
     header_kind = "overlay" if overlay else "paper"
-    return f"""  <header class="site-header" data-header="{header_kind}">
-    <div class="shell header-inner">
-      <a class="brand" href="index.html" aria-label="水上行走首页">
+    brand_html = (
+        """      <a class="brand" href="index.html" aria-label="水上行走首页">
         <span class="brand-cn">水上行走</span>
         <span class="brand-en">WALK ON WATER</span>
       </a>
-      <nav class="site-nav" id="site-nav" aria-label="主导航">
+"""
+        if show_brand
+        else ""
+    )
+    return f"""  <header class="site-header" data-header="{header_kind}">
+    <div class="shell header-inner">
+{brand_html}      <nav class="site-nav" id="site-nav" aria-label="主导航">
         {nav("index.html", "首页", "Home")}
         {nav("albums.html", "册集", "Albums")}
         {nav("gallery.html", "相册", "Archive")}
@@ -1360,8 +1365,6 @@ def album_html(album: Album, index: int, total: int, next_album: Album | None) -
 
 
 def gallery_html(albums: list[Album], depth: int) -> str:
-    total_photos = sum(a.count for a in albums)
-
     def card(album: Album) -> str:
         cover = album.cover.default
         thumb = album.cover.outputs.get("480") or cover
@@ -1372,7 +1375,6 @@ def gallery_html(albums: list[Album], depth: int) -> str:
             if subtitle and subtitle != album.title
             else ""
         )
-        date_html = f"<span>{e(album.date_range)}</span>" if album.date_range else ""
         return f"""        <article class="archive-item {orientation} reveal">
           <a class="archive-visual is-progressive" href="{e(album.page_name)}" aria-label="翻阅《{e(album.title)}》" style="--cover-ratio: {cover["w"]} / {cover["h"]}; --thumb-url: url('{e(thumb["path"])}')">
             <img src="{e(thumb["path"])}" data-hi="{e(cover["path"])}" alt="{e(album.title)}封面"
@@ -1383,7 +1385,6 @@ def gallery_html(albums: list[Album], depth: int) -> str:
             {subtitle_html}
             <div class="archive-meta">
               <span>{album.count} 幅影像</span>
-              {date_html}
             </div>
           </div>
         </article>"""
@@ -1455,7 +1456,7 @@ def gallery_html(albums: list[Album], depth: int) -> str:
 <body id="top" class="page-archive page-gallery">
   <a class="skip-link" href="#main">跳到主要内容</a>
 
-{header_html("gallery.html")}
+{header_html("gallery.html", show_brand=False)}
 
   <main id="main">
     <section class="page-intro shell">
@@ -1463,12 +1464,6 @@ def gallery_html(albums: list[Album], depth: int) -> str:
         <div class="reveal">
           <h1>水上行走<small>Walk on Water</small></h1>
         </div>
-        <aside class="page-intro-aside reveal reveal-delay-1">
-          <div class="page-stats" aria-label="相册数据">
-            <div><strong>{len(albums):02d}</strong><span>册集</span></div>
-            <div><strong>{total_photos}</strong><span>影像</span></div>
-          </div>
-        </aside>
       </div>
     </section>
 

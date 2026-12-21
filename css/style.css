@@ -7491,6 +7491,15 @@ body.page-archive.page-gallery .archive-item.is-landscape .archive-meta {
   }
 }
 
+/* 竖幅封面：按原始宽高比完整显示，不裁切 */
+body.page-archive.page-gallery .archive-item.is-portrait .archive-visual {
+  aspect-ratio: var(--cover-ratio, 2 / 3);
+}
+
+body.page-archive.page-gallery .archive-item.is-portrait .archive-visual img {
+  object-fit: contain;
+}
+
 /* ---------- 册集内页：首屏与章节更紧凑 ---------- */
 body.page-album .album-hero {
   min-height: min(64svh, 620px);
