@@ -18,14 +18,12 @@
   var form = document.getElementById("ai-form");
   var input = document.getElementById("ai-input");
   var sendBtn = document.getElementById("ai-send");
-  var modelSel = document.getElementById("ai-model");
   var clearBtn = document.getElementById("ai-clear");
-  var suggestEl = document.getElementById("ai-suggest");
   var statusEl = root.querySelector(".ai-status");
   var statusText = document.getElementById("ai-status-text");
   var modeBtns = root.querySelectorAll(".ai-mode-btn");
 
-  if (!messagesEl || !form || !input || !sendBtn || !modelSel) return;
+  if (!messagesEl || !form || !input || !sendBtn) return;
 
   var welcomeHTML = messagesEl.innerHTML;
   var history = [];
@@ -71,11 +69,11 @@
   }
 
   function idleStatusText() {
-    return mode === "agent" ? "Agent · 7B 路由 / 14B 规划" : "本地模型 · 就绪";
+    return mode === "agent" ? "Agent" : "就绪";
   }
 
   function busyStatusText() {
-    return mode === "agent" ? "Agent 处理中…" : "本地模型思考中…";
+    return mode === "agent" ? "Agent 处理中…" : "思考中…";
   }
 
   function setMode(next) {
@@ -97,14 +95,10 @@
   }
 
   function addMessage(role, text) {
+    var empty = messagesEl.querySelector(".ai-empty");
+    if (empty) empty.remove();
     var wrap = document.createElement("div");
     wrap.className = "ai-msg ai-msg--" + (role === "user" ? "user" : "bot");
-    if (role !== "user") {
-      var who = document.createElement("p");
-      who.className = "ai-who";
-      who.textContent = mode === "agent" ? "本地 Agent" : "画册助手";
-      wrap.appendChild(who);
-    }
     var body = document.createElement("p");
     body.className = "ai-body";
     body.textContent = text;
@@ -124,53 +118,6 @@
     sendBtn.disabled = state;
     input.disabled = state;
     setStatus(state ? busyStatusText() : idleStatusText(), state);
-  }
-
-  function loadModels() {
-    fetch(API + "/tags")
-      .then(function (res) {
-        if (!res.ok) throw new Error("tags failed");
-        return res.json();
-      })
-      .then(function (data) {
-        var names = (data.models || [])
-          .map(function (m) {
-            return m.name;
-          })
-          .filter(function (n) {
-            return /^qwen/i.test(n) && n.indexOf("modelscope") === -1;
-          });
-        if (!names.length) return;
-        var preferred = ["qwen2.5-coder:32b"];
-        var ordered = preferred
-          .filter(function (n) {
-            return names.indexOf(n) !== -1;
-          })
-          .concat(
-            names.filter(function (n) {
-              return preferred.indexOf(n) === -1;
-            })
-          );
-        modelSel.innerHTML = "";
-        ordered.forEach(function (name) {
-          var opt = document.createElement("option");
-          opt.value = name;
-          if (name === "qwen2.5-coder:32b") opt.textContent = "Qwen2.5-Coder-32B";
-          else if (name.indexOf("14b") !== -1) opt.textContent = "Qwen2.5-14B";
-          else if (name.indexOf("7b") !== -1) opt.textContent = "Qwen2.5-7B";
-          else opt.textContent = name;
-          modelSel.appendChild(opt);
-        });
-        var saved = null;
-        try {
-          saved = localStorage.getItem("ai-model");
-        } catch (e) {}
-        if (saved && ordered.indexOf(saved) !== -1) modelSel.value = saved;
-        else if (ordered.indexOf(DEFAULT_MODEL) !== -1) modelSel.value = DEFAULT_MODEL;
-      })
-      .catch(function () {
-        /* 保持默认单选项 */
-      });
   }
 
   function failureHint(status) {
@@ -193,13 +140,12 @@
     setBusy(true);
 
     var acc = "";
-    var model = modelSel.value || DEFAULT_MODEL;
 
     fetch(API + "/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: model,
+        model: DEFAULT_MODEL,
         stream: true,
         messages: [{ role: "system", content: systemPrompt() }].concat(history),
         options: { temperature: 0.5 }
@@ -271,9 +217,8 @@
   function addTrace() {
     var details = document.createElement("details");
     details.className = "ai-trace";
-    details.open = true;
     var summary = document.createElement("summary");
-    summary.textContent = "Agent 执行轨迹";
+    summary.textContent = "执行记录";
     details.appendChild(summary);
     messagesEl.appendChild(details);
     scrollToBottom();
@@ -338,10 +283,10 @@
                   trace,
                   "ROUTE",
                   data.need_tools
-                    ? "需要工具 → " + (data.model || "14B")
-                    : "无需工具 → 7B 直接回答"
+                    ? "需要工具 → 本地 Agent"
+                    : "无需工具 → 直接回答"
                 );
-                setStatus(data.need_tools ? "Agent 规划中…" : "7B 思考中…", true);
+                setStatus(data.need_tools ? "Agent 规划中…" : "模型思考中…", true);
               } else if (data.type === "tool_call") {
                 var argsText = "";
                 try {
@@ -349,7 +294,7 @@
                 } catch (e) {
                   argsText = String(data.arguments || "");
                 }
-                traceLine(trace, "CALL", (data.name || "tool") + " " + argsText);
+                traceLine(trace, "调用", (data.name || "tool") + " " + argsText);
                 setStatus("调用工具：" + (data.name || ""), true);
               } else if (data.type === "tool_result") {
                 var resultText = "";
@@ -360,7 +305,7 @@
                 } catch (e) {
                   resultText = String(data.result || "");
                 }
-                traceLine(trace, "RESULT", resultText.slice(0, 700));
+                traceLine(trace, "结果", resultText.slice(0, 700));
               } else if (data.type === "answer") {
                 var content = data.content || "（没有收到回复）";
                 botEl.classList.remove("ai-msg--pending");
@@ -415,7 +360,6 @@
     if (busy) return;
     history = [];
     messagesEl.innerHTML = welcomeHTML;
-    if (suggestEl) suggestEl.hidden = false;
     scrollToBottom();
     input.value = "";
     growInput();
@@ -428,7 +372,6 @@
     if (!text) return;
     input.value = "";
     growInput();
-    if (suggestEl && history.length === 0) suggestEl.hidden = true;
     ask(text);
   });
 
@@ -440,17 +383,6 @@
       form.requestSubmit();
     }
   });
-
-  if (suggestEl) {
-    suggestEl.addEventListener("click", function (event) {
-      var btn = event.target.closest("button");
-      if (!btn || busy) return;
-      var text = btn.getAttribute("data-prompt") ||
-        (btn.querySelector(".ai-suggest-text") || btn).textContent.trim();
-      suggestEl.hidden = true;
-      ask(text);
-    });
-  }
 
   if (clearBtn) clearBtn.addEventListener("click", resetChat);
 
@@ -468,13 +400,6 @@
     setMode(savedMode === "agent" ? "agent" : "chat");
   }
 
-  modelSel.addEventListener("change", function () {
-    try {
-      localStorage.setItem("ai-model", modelSel.value);
-    } catch (e) {}
-  });
-
-  loadModels();
   refreshMemories();
   growInput();
 })();

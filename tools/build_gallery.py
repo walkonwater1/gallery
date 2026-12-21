@@ -1559,19 +1559,12 @@ def ai_page_html(albums: list[Album]) -> str:
     <section class="page-intro shell ai-intro">
       <div class="page-intro-head">
         <div class="reveal">
-          <p class="eyebrow">Local AI · Qwen on RTX 3090</p>
           <h1>问相册<small>Ask the Archive</small></h1>
         </div>
         <aside class="page-intro-aside reveal reveal-delay-1">
-          <p>这是画册的 AI 助手。模型运行在本地 3090 主机上，只会读取这本画册的资料来回答关于照片、相机和旅途的问题，内容不会发往公网。</p>
           <div class="page-stats" aria-label="相册数据">
             <div><strong>{len(albums):02d}</strong><span>册集</span></div>
             <div><strong>{total_photos}</strong><span>影像</span></div>
-          </div>
-          <div class="ai-badges" aria-label="运行环境">
-            <span class="ai-badge">RTX 3090 · 24G</span>
-            <span class="ai-badge">Qwen2.5-Coder · 32B</span>
-            <span class="ai-badge">本地推理 · 不外传</span>
           </div>
         </aside>
       </div>
@@ -1580,55 +1573,34 @@ def ai_page_html(albums: list[Album]) -> str:
     <section class="shell ai-shell" id="ai-chat">
       <div class="ai-panel">
         <div class="ai-panel-head">
-          <span class="ai-status"><i class="ai-status-dot" aria-hidden="true"></i><span id="ai-status-text">本地模型 · 就绪</span></span>
+          <span class="ai-status"><i class="ai-status-dot" aria-hidden="true"></i><span id="ai-status-text">就绪</span></span>
           <span class="ai-controls">
             <span class="ai-mode-switch" role="group" aria-label="对话模式">
               <button type="button" class="ai-mode-btn is-active" data-ai-mode="chat" aria-pressed="true">问答</button>
               <button type="button" class="ai-mode-btn" data-ai-mode="agent" aria-pressed="false">Agent</button>
             </span>
-            <label class="ai-model-label" for="ai-model">模型</label>
-            <select id="ai-model" class="ai-model" aria-label="选择模型">
-              <option value="qwen2.5:7b">Qwen2.5-7B</option>
-            </select>
-            <button type="button" class="ai-clear" id="ai-clear">清空对话</button>
+            <button type="button" class="ai-clear" id="ai-clear">清空</button>
           </span>
         </div>
 
         <div class="ai-messages" id="ai-messages" aria-live="polite">
-          <div class="ai-msg ai-msg--bot">
-            <p class="ai-who">画册助手</p>
-            <p class="ai-body">你好，我是这本画册的 AI 助手。你可以问我相册的数据、相机和镜头偏好，或者让我推荐今天该翻哪一册。</p>
+          <div class="ai-empty" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11.5h30a3.5 3.5 0 0 1 3.5 3.5v16a3.5 3.5 0 0 1-3.5 3.5H23l-8.5 7v-7H9A3.5 3.5 0 0 1 5.5 31V15A3.5 3.5 0 0 1 9 11.5Z"/>
+              <circle cx="16" cy="23" r="1.3" fill="currentColor" stroke="none"/>
+              <circle cx="24" cy="23" r="1.3" fill="currentColor" stroke="none"/>
+              <circle cx="32" cy="23" r="1.3" fill="currentColor" stroke="none"/>
+            </svg>
           </div>
-        </div>
-
-        <div class="ai-suggest" id="ai-suggest">
-          <button type="button" data-prompt="我的相册一共多少张照片？哪一年最多？">
-            <span class="ai-suggest-tag">DATA · 01</span>
-            <span class="ai-suggest-text">我的相册一共多少张照片？哪一年最多？</span>
-          </button>
-          <button type="button" data-prompt="按相机统计，我拍得最多的是什么？">
-            <span class="ai-suggest-tag">GEAR · 02</span>
-            <span class="ai-suggest-text">按相机统计，我拍得最多的是什么？</span>
-          </button>
-          <button type="button" data-prompt="推荐我今天看哪一册？为什么？">
-            <span class="ai-suggest-tag">PICK · 03</span>
-            <span class="ai-suggest-text">推荐我今天看哪一册？为什么？</span>
-          </button>
-          <button type="button" data-prompt="用画册的主题写一段简短的摄影随笔">
-            <span class="ai-suggest-tag">WRITE · 04</span>
-            <span class="ai-suggest-text">用画册的主题写一段简短的摄影随笔</span>
-          </button>
         </div>
 
         <form class="ai-form" id="ai-form">
           <div class="ai-input-wrap">
-            <span class="ai-input-prompt" aria-hidden="true">&gt;</span>
-            <textarea id="ai-input" class="ai-input" rows="1" placeholder="输入问题，向本地模型提问…（Enter 发送，Shift+Enter 换行）" aria-label="输入问题"></textarea>
+            <textarea id="ai-input" class="ai-input" rows="1" placeholder="输入问题…" aria-label="输入问题"></textarea>
           </div>
           <button type="submit" class="ai-send" id="ai-send">发送</button>
         </form>
       </div>
-      <p class="ai-note">回答由本地 Qwen2.5-Coder-32B 模型生成，仅供参考。相册资料随每次画册重建自动更新。</p>
     </section>
   </main>
 
