@@ -91,14 +91,14 @@ def ollama_chat(
 # 相册数据
 # ---------------------------------------------------------------------------
 
-_manifest_cache: dict = {"mtime": None, "photos": {}, "albums": {}}
+_manifest_cache: dict = {"mtime": None, "photos": {}, "albums": {}, "described": []}
 
 
 def _load_manifest() -> dict:
     try:
         mtime = MANIFEST.stat().st_mtime_ns
     except OSError:
-        return {"mtime": None, "photos": {}, "albums": {}}
+        return {"mtime": None, "photos": {}, "albums": {}, "described": []}
     if _manifest_cache["mtime"] != mtime:
         try:
             doc = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -109,6 +109,7 @@ def _load_manifest() -> dict:
             lambda: {"count": 0, "first": None, "last": None,
                      "cameras": defaultdict(int), "lenses": defaultdict(int)}
         )
+        described: list[dict] = []
         for key, info in photos.items():
             rel = key.split("/photograph/", 1)[1] if "/photograph/" in key else key
             parts = rel.split("/")
@@ -132,7 +133,18 @@ def _load_manifest() -> dict:
             lens = (info.get("lens") or "").strip()
             if lens:
                 album["lenses"][lens] += 1
-        _manifest_cache.update({"mtime": mtime, "photos": photos, "albums": dict(albums)})
+            desc = (info.get("ai_description") or "").strip()
+            if desc:
+                described.append({
+                    "file": Path(key).name,
+                    "album": name,
+                    "taken": taken,
+                    "camera": cam,
+                    "description": desc,
+                })
+        _manifest_cache.update({
+            "mtime": mtime, "photos": photos, "albums": dict(albums), "described": described,
+        })
     return _manifest_cache
 
 
@@ -240,6 +252,39 @@ def tool_get_album_detail(album: str = "") -> dict:
         "top_lenses": _fmt_items(info["lenses"], 6),
         "album_json": album_json,
         "hidden_count": len((album_json or {}).get("hidden_photos") or []),
+    }
+
+
+def tool_search_photos(keyword: str = "", album: str = "", year: str = "", limit: int = 12) -> dict:
+    """按画面描述 / 地点 / 相机关键词搜索照片。描述来自 AI 生成，命中后返回文件名与描述。"""
+    described = _load_manifest()["described"]
+    if not described:
+        return {
+            "total": 0,
+            "photos": [],
+            "note": "相册还没有 AI 画面描述。需要先运行 tools/ai_caption.py 生成描述。",
+        }
+    kw = (keyword or "").strip().lower()
+    al = (album or "").strip().lower()
+    yr = (year or "").strip()
+    hits = []
+    for item in described:
+        if al and al not in item["album"].lower():
+            continue
+        if yr and yr not in str(item["taken"]):
+            continue
+        if kw:
+            hay = " ".join([
+                item["description"], item["album"], item["camera"], item["file"],
+            ]).lower()
+            if kw not in hay:
+                continue
+        hits.append(item)
+    return {
+        "total": len(hits),
+        "photos": hits[: max(1, min(int(limit or 12), 40))],
+        "truncated": len(hits) > max(1, min(int(limit or 12), 40)),
+        "note": f"已描述照片 {len(described)} 张",
     }
 
 
@@ -562,6 +607,22 @@ TOOL_DEFS = [
     {
         "type": "function",
         "function": {
+            "name": "search_photos",
+            "description": "按画面内容搜索照片：用关键词描述你想找的场景（如 晚霞、海、雪、猫、夜景、人像），也可按册集地点、年份、相机过滤。基于每张照片的 AI 画面描述。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "keyword": {"type": "string", "description": "画面内容关键词，如 晚霞 / 雪山 / 街道 / 花"},
+                    "album": {"type": "string", "description": "册集地点关键词，如 绵阳 / 2025"},
+                    "year": {"type": "string", "description": "年份，如 2025"},
+                    "limit": {"type": "integer", "description": "最多返回几张，默认 12"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "manage_photo",
             "description": "管理网站展示：隐藏/恢复某张照片，或为册集设置/清除封面。修改配置后会自动在后台重建网站。",
             "parameters": {
@@ -676,6 +737,7 @@ TOOL_IMPL = {
     "get_album_overview": tool_get_album_overview,
     "list_albums": tool_list_albums,
     "get_album_detail": tool_get_album_detail,
+    "search_photos": tool_search_photos,
     "manage_photo": tool_manage_photo,
     "rebuild_album_site": tool_rebuild_album_site,
     "get_system_status": tool_get_system_status,
@@ -731,6 +793,8 @@ TOOL_KEYWORDS = [
     "记住", "记忆", "回忆", "忘记", "记得", "检查", "网址", "盒子", "h618", "3090", "ollama", "模型",
     "tailscale", "网站", "nginx", "uptime", "几号", "时间", "日期", "绵阳", "贵州",
     "我叫", "我是谁", "我叫什么", "名字", "住在", "偏好", "身份", "个人信息",
+    "找", "搜", "搜索", "有没有", "拍过", "晚霞", "日出", "日落", "雪", "海", "花", "猫", "狗",
+    "夜景", "人像", "街道", "建筑", "风景", "风景照", "哪张", "哪些", "画面",
 ]
 
 
@@ -743,9 +807,24 @@ def _overview_line() -> str:
     try:
         info = tool_get_album_overview()
         cams = "、".join(f"{c['name']}（{c['count']}张）" for c in info["top_cameras"][:3])
+        years = "、".join(f"{y}年{y_n}张" for y, y_n in list(info["photos_by_year"].items())[:5])
+        albums = _load_manifest()["albums"]
+        # 抽取所有地点名（册集路径最后一段），给模型一个地理画像
+        places = []
+        for name in albums:
+            leaf = name.split("/")[-1]
+            if leaf and leaf not in places and not leaf.isdigit():
+                places.append(leaf)
+        places_text = "、".join(places[:40])
+        described = _load_manifest()["described"]
+        desc_note = ""
+        if described:
+            samples = "；".join(d["description"] for d in described[:3])
+            desc_note = f"已有 {len(described)} 张照片带 AI 画面描述，样例：{samples}。"
         return (
             f"相册当前共 {info['album_count']} 个册集、{info['photo_count']} 张照片，"
-            f"日期范围 {info['date_range']}；最常用相机：{cams}。"
+            f"日期范围 {info['date_range']}；年份分布：{years}；最常用相机：{cams}。\n"
+            f"拍摄地点包括：{places_text}。{desc_note}"
         )
     except Exception:
         return ""
@@ -759,7 +838,11 @@ def chat_system_prompt() -> str:
     return (
         "你是“水上行走”电子画册网站的本地中文 AI 助手，运行在公司 3090 显卡主机的 Qwen2.5-Coder-32B 模型中，通过 H618 盒子提供服务。\n"
         "用户是一名摄影爱好者，运营着个人相册网站。回答简洁自然，只给一个最佳版本，不要列出多个备选或自我解释，一般控制在 150 字以内。\n"
-        "你不能直接执行系统操作、查询实时数据或保存记忆；如果用户提出这类请求，请提醒他切换到 Agent 模式，不要声称自己已经完成。\n"
+        "你必须像一个真正了解这本相册的助手：回答要基于下面给出的相册事实（册集数、照片数、年份、地点、相机、画面描述样例），"
+        "引用具体数字、地点、相机或画面，不要用“纪实自然”“表现力出色”“继续保持”这类空泛套话，也不要凭空编造照片内容。"
+        "如果相册事实里没有的信息，就坦诚说不知道，而不是猜测。\n"
+        "你不能直接执行系统操作、查询详细数据或保存记忆；如果用户问“有没有拍过某类画面”“帮我找某张照片”这类需要检索的问题，"
+        "请提示他切换到 Agent 模式使用照片搜索。不要声称自己已经检索过。\n"
         "下面是你保存的长期记忆（关于用户）；回答身份、偏好等问题时必须以这些记忆为准，没有记录就如实说不知道，不要编造。\n"
         "【长期记忆】" + _memory_text() + "\n"
         + _now_line() + "\n" + _overview_line()
@@ -780,7 +863,9 @@ def planner_system_prompt() -> str:
         "3. 你有权直接执行所有工具操作，无需向用户二次确认；操作完成后用中文简洁汇报做了什么和关键结果。\n"
         "4. 当用户透露关于自己的长期信息（姓名、称呼、居住地、职业、喜好、习惯等）或明确要求记住时，必须主动调用 remember 工具保存，不要只在回复里说“记住了”。\n"
         "5. 用户询问“我是谁”“我叫什么”“还记得我吗”等身份问题时，先调用 recall 查询长期记忆再回答；记忆里没有就如实说不知道，不要编造。\n"
-        "6. 回答简洁自然，150 字以内，除非用户要求详细说明。\n"
+        "6. 回答简洁自然，150 字以内，除非用户要求详细说明；回答要引用具体数字、地点、相机或画面，禁止空泛套话。\n"
+        "7. 用户问“有没有拍过/帮我找某类画面”（如晚霞、雪、海、猫、夜景、人像）时，必须调用 search_photos 工具，用关键词检索真实照片，"
+        "再基于返回的画面描述回答，绝对不要凭空列举或编造照片。若工具提示还没有 AI 描述，就如实告知需要先生成描述。\n"
         + _now_line() + "\n" + _overview_line() + f"\n长期记忆：{memory_text}\n\n"
         "可用工具（JSON 描述）：\n" + TOOL_DESC_JSON
     )

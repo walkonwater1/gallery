@@ -471,6 +471,7 @@ sudo mount -t cifs //NAS-IP/共享名 /mnt/nas \
 
 | 位置 | 作用 |
 | --- | --- |
+| `tools/ai_caption.py` | 用 3090 视觉模型生成照片中文画面描述，写入 manifest（供「问相册」检索） |
 | `find_album_roots()` | 识别第几层文件夹是一册 |
 | `display_title()` / `stable_slug()` | 自动标题、文件名和中文目录兜底 |
 | `build_album()` | 读取 `album.json`、章节发现、封面和排序 |

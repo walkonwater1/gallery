@@ -100,6 +100,7 @@ class Photo:
     focal: str = ""
     caption: str = ""
     location: str = ""
+    ai_description: str = ""
     outputs: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
@@ -526,6 +527,7 @@ def process_photo(
             aperture=cached.get("aperture", ""),
             iso=cached.get("iso", ""),
             focal=cached.get("focal", ""),
+            ai_description=cached.get("ai_description", ""),
             outputs=cached["outputs"],
         )
         return photo, True
@@ -592,6 +594,7 @@ def process_photo(
                 aperture=metadata.get("aperture", ""),
                 iso=metadata.get("iso", ""),
                 focal=metadata.get("focal", ""),
+                ai_description=cached.get("ai_description", ""),
                 outputs=outputs,
             )
             cache[cache_key] = {
@@ -609,6 +612,7 @@ def process_photo(
                 "aperture": photo.aperture,
                 "iso": photo.iso,
                 "focal": photo.focal,
+                "ai_description": photo.ai_description,
                 "outputs": photo.outputs,
                 "original_width": original_w,
                 "original_height": original_h,
@@ -2276,7 +2280,13 @@ def main() -> None:
     cache_doc: dict[str, Any] = load_json(cache_path)
     options_key = f"v2:{max_edge}:{quality}:1800,1100,480"
     if cache_doc.get("options_key") != options_key:
-        cache: dict[str, Any] = {}
+        # 图片处理参数变化时只保留 AI 描述，缩略图等仍会重新生成。
+        old_photos = cache_doc.get("photos") or {}
+        cache: dict[str, Any] = {
+            key: {"ai_description": value.get("ai_description", "")}
+            for key, value in old_photos.items()
+            if value.get("ai_description")
+        }
     else:
         cache = cache_doc.get("photos") or {}
     old_files = cache_doc.get("files") or []

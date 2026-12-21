@@ -220,6 +220,49 @@ python3 tools/build_gallery.py --source /mnt/nas/photos --album-depth 1
 python3 tools/build_gallery.py --source /mnt/nas/photos --force
 ```
 
+## AI 画面描述（问相册）
+
+`ai_caption.py` 用 3090 上的视觉模型为每张照片生成一句中文画面描述，写进 `.gallery-cache/manifest.json` 的 `ai_description` 字段。H618 上的本地 Agent（`agent/agent_server.py`）据此提供 `search_photos` 工具，让"问相册"能按画面内容检索照片（例如"找找晚霞的照片""有没有拍猫"）。
+
+**前提**：3090 的 Ollama 上要有视觉模型（默认 `llava:7b`）。可用环境变量覆盖：
+
+```bash
+export OLLAMA_BASE=http://172.30.10.18:11434
+export VISION_MODEL=llava:7b
+```
+
+在 H618 上运行（只需运行一次，之后增量补新照片）：
+
+```bash
+cd /root/lixin/digital_album
+python3 tools/ai_caption.py                    # 处理全部未描述的照片
+python3 tools/ai_caption.py --limit 50         # 先试点 50 张
+python3 tools/ai_caption.py --album 数码/2025  # 只处理某个册集
+python3 tools/ai_caption.py --workers 2        # 并发数（显存有限，建议 1-3）
+python3 tools/ai_caption.py --dry-run          # 只看待处理数量
+```
+
+脚本特点：
+
+- **增量 / 断点续传**：只处理没有 `ai_description` 的照片，每 20 张落盘一次，中断后重跑接着处理
+- **省资源**：用 480px 缩略图作为输入，失败自动重试一次
+- **不丢数据**：`build_gallery.py` 重建网站时会保留 `ai_description`，即使调整了图片尺寸也不会清掉
+
+后台批量跑（照片多时所需时间较长）：
+
+```bash
+nohup python3 tools/ai_caption.py --workers 2 >> /root/lixin/agent/ai_caption.log 2>&1 &
+tail -f /root/lixin/agent/ai_caption.log       # 查看进度
+```
+
+生成描述后建议重启 Agent 服务，让它重新加载 manifest：
+
+```bash
+systemctl restart local-agent
+```
+
+> 提示：llava:7b 的识别偶尔会有偏差，但用于"按画面找照片"足够。若需更精准，可在升级 3090 的 Ollama 后换用 `qwen2.5-vl` 等新模型（通过 `VISION_MODEL` 指定）。
+
 ## 隐私
 
 输出图片会重新编码，**不会带上原图的 EXIF 和 GPS 信息**。页面只显示你配置的地点、日期和相机型号，不会公开拍摄坐标。
