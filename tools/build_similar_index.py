@@ -123,8 +123,8 @@ def main() -> int:
                 elapsed = time.time() - t0
                 print(f"  {idx}/{len(todo)}  {elapsed:.0f}s  {elapsed/idx:.2f}s/张", flush=True)
 
-    # 按最终顺序输出，保证 keys 与 vecs 行对齐
-    keys = [rel for rel, _m, _p in items if rel in existing_vecs]
+    # 按最终顺序输出全量向量（含旧索引），--limit 只限制本次计算量，不裁剪已有数据
+    keys = sorted(existing_vecs)
     if not keys:
         print("没有可写入的向量", file=sys.stderr)
         return 1
