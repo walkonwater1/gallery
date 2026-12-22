@@ -71,6 +71,18 @@ chown -R www-data:www-data "$SITE_DEST"
 find "$SITE_DEST" -type d -exec chmod 0755 {} +
 find "$SITE_DEST" -type f -exec chmod 0644 {} +
 
+# ---------- 原图目录软链 ----------
+# 灯箱查看原图走 originals/<相对路径>，需指向源照片目录。
+# 上面的 rsync --delete 会清除站内多余软链，因此在同步后重建。
+PHOTO_DIR="${PHOTO_DIR:-/root/lixin/digital_album/photograph}"
+if [[ -d "$PHOTO_DIR" ]]; then
+  log "链接原图目录：$SITE_DEST/originals -> $PHOTO_DIR"
+  ln -sfn "$PHOTO_DIR" "$SITE_DEST/originals"
+  chown -h www-data:www-data "$SITE_DEST/originals"
+else
+  warn "未找到原图目录 $PHOTO_DIR，灯箱原图将不可用；可用 PHOTO_DIR=... 指定"
+fi
+
 # ---------- 安装 Nginx 配置 ----------
 log "安装 Nginx 站点配置"
 install -m 0644 "$NGINX_CONF" /etc/nginx/sites-available/album
