@@ -10,6 +10,18 @@
   ).matches;
 
   /* -------------------------------------------------------
+     编辑模式切换：默认隐藏所有编辑功能，由相册首屏「编辑」按钮开启
+     ------------------------------------------------------- */
+  const editToggle = document.querySelector("[data-edit-toggle]");
+  if (editToggle) {
+    editToggle.addEventListener("click", function () {
+      const active = document.body.classList.toggle("is-editing");
+      editToggle.setAttribute("aria-pressed", active ? "true" : "false");
+      editToggle.textContent = active ? "完成编辑" : "编辑";
+    });
+  }
+
+  /* -------------------------------------------------------
      Progressive covers — 先显示 480 缩略图，再后台换 1100 清晰图
      ------------------------------------------------------- */
   function upgradeCover(img) {
@@ -222,6 +234,7 @@
       '    <button class="lightbox-zoom-btn" type="button" data-zoom="in" aria-label="放大">+</button>',
       '    <button class="lightbox-zoom-btn" type="button" data-zoom="native" aria-label="按原始像素查看">1:1</button>',
       '    <button class="lightbox-zoom-btn" type="button" data-zoom="reset" aria-label="适应屏幕">适应</button>',
+      '    <button class="lightbox-zoom-btn lightbox-similar-btn" type="button" data-similar-show aria-label="查找与这张相似的照片">找相似</button>',
       '    <button class="lightbox-zoom-btn lightbox-cover-btn" type="button" data-cover-set aria-label="把这张照片设为该册封面">设为封面</button>',
       '    <button class="lightbox-zoom-btn lightbox-book-btn" type="button" data-book-toggle aria-label="把这张照片加入画册" hidden>加入画册</button>',
       '    <button class="lightbox-zoom-btn lightbox-tag-btn" type="button" data-tag-set aria-label="给这张照片标注景点">标景点</button>',
@@ -272,6 +285,7 @@
     const zoomButtons = Array.prototype.slice.call(
       lightbox.querySelectorAll(".lightbox-zoom-btn[data-zoom]")
     );
+    const similarButton = lightbox.querySelector("[data-similar-show]");
     const coverButton = lightbox.querySelector("[data-cover-set]");
     const deleteButton = lightbox.querySelector("[data-delete-set]");
     const tagButton = lightbox.querySelector("[data-tag-set]");
@@ -494,6 +508,20 @@
         }
       });
     }
+
+    similarButton.addEventListener("click", function () {
+      const link = photoLinks[currentIndex];
+      const key = link && link.getAttribute("data-photo-path");
+      if (!key) {
+        showHint("这张照片缺少路径信息，请运行一次 bash /root/start_sh/update-album.sh 重新生成。");
+        return;
+      }
+      if (!window.SIMILAR) {
+        showHint("相似索引尚未加载，请刷新页面重试。");
+        return;
+      }
+      window.SIMILAR.open(key);
+    });
 
     coverButton.addEventListener("click", function () {
       const link = photoLinks[currentIndex];
@@ -955,6 +983,7 @@
       lightboxImg.alt = image ? image.alt : text;
       caption.textContent = location ? text + " · " + location : text;
       counter.textContent = pad(index + 1) + " / " + pad(total);
+      similarButton.hidden = !link.getAttribute("data-photo-path") || !window.SIMILAR;
       updateBookButton();
       preloadNeighbours(index);
 
@@ -1157,7 +1186,7 @@
       if (event.key !== "Tab") return;
 
       const focusable = zoomButtons
-        .concat([coverButton, tagButton, deleteButton, closeButton, prevButton, nextButton])
+        .concat([similarButton, coverButton, tagButton, deleteButton, closeButton, prevButton, nextButton])
         .filter(function (button) {
           return !button.hidden && !button.disabled && button.offsetParent !== null;
         });

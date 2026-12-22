@@ -7635,3 +7635,52 @@ body.page-album .album-end blockquote {
     grid-column: 1 / -1;
   }
 }
+
+/* ---------- 编辑模式：默认隐藏编辑功能，由相册首屏「编辑」按钮切换 ---------- */
+.album-hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.9rem;
+  align-self: end;
+}
+
+.album-edit-toggle {
+  align-self: flex-start;
+  padding: 0.42rem 1.05rem;
+  border: 1px solid rgba(247, 242, 230, 0.34);
+  border-radius: 999px;
+  background: rgba(20, 19, 16, 0.25);
+  color: rgba(247, 242, 230, 0.86);
+  font: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.album-edit-toggle:hover {
+  background: rgba(247, 242, 230, 0.14);
+  border-color: rgba(247, 242, 230, 0.6);
+}
+
+.album-edit-toggle[aria-pressed="true"] {
+  background: #f7f2e6;
+  border-color: #f7f2e6;
+  color: #141310;
+}
+
+/* 默认隐藏所有编辑入口 */
+body.page-album:not(.is-editing) .photo-select,
+body.page-album:not(.is-editing) [data-select-chapter],
+body.page-album:not(.is-editing) .batch-bar,
+body.page-album:not(.is-editing) .lightbox-tools [data-cover-set],
+body.page-album:not(.is-editing) .lightbox-tools [data-book-toggle],
+body.page-album:not(.is-editing) .lightbox-tools [data-tag-set],
+body.page-album:not(.is-editing) .lightbox-tools [data-delete-set] {
+  display: none !important;
+}
+
+.album-hero-side .album-facts--hero {
+  align-self: stretch;
+}

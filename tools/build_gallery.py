@@ -1314,6 +1314,7 @@ def album_html(album: Album, index: int, total: int, next_album: Album | None) -
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <script>document.documentElement.classList.add("js");</script>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/similar.css">
 </head>
 <body id="top" class="page-album album-auto">
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -1342,13 +1343,16 @@ def album_html(album: Album, index: int, total: int, next_album: Album | None) -
                 <span>约 {album.reading_minutes} 分钟阅读</span>
               </div>
             </div>
-            <dl class="album-facts album-facts--hero">
-              <div><dt>年份</dt><dd>{e(album.year or "—")}</dd></div>
-              <div><dt>地点</dt><dd>{e(album.location or "—")}</dd></div>
-              <div><dt>影像</dt><dd>{album.count} 幅</dd></div>
-              <div><dt>页数</dt><dd>{album.pages} 页</dd></div>
-              <div><dt>介质</dt><dd>数码 · 自动整理</dd></div>
-            </dl>
+            <div class="album-hero-side">
+              <dl class="album-facts album-facts--hero">
+                <div><dt>年份</dt><dd>{e(album.year or "—")}</dd></div>
+                <div><dt>地点</dt><dd>{e(album.location or "—")}</dd></div>
+                <div><dt>影像</dt><dd>{album.count} 幅</dd></div>
+                <div><dt>页数</dt><dd>{album.pages} 页</dd></div>
+                <div><dt>介质</dt><dd>数码 · 自动整理</dd></div>
+              </dl>
+              <button class="album-edit-toggle" type="button" data-edit-toggle aria-pressed="false">编辑</button>
+            </div>
           </div>
         </div>
       </header>
@@ -1365,6 +1369,7 @@ def album_html(album: Album, index: int, total: int, next_album: Album | None) -
 
 
   <script src="js/main.js"></script>
+  <script src="js/similar.js"></script>
 </body>
 </html>
 """
