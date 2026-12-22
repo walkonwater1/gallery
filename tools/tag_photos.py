@@ -16,7 +16,7 @@ import os
 import sys
 from pathlib import Path
 
-SOURCE = Path(os.environ.get("ALBUM_SOURCE", "/root/photograph"))
+SOURCE = Path(os.environ.get("ALBUM_SOURCE", "/root/lixin/digital_album/photograph"))
 CACHE = Path("/root/lixin/digital_album/.gallery-cache/manifest.json")
 CONFIG_NAME = "album.json"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".heic", ".raw", ".dng", ".cr2", ".cr3", ".nef"}

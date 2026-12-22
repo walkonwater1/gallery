@@ -9,7 +9,7 @@
     python3 book_photos.py --remove P100001.jpg 移出画册
     python3 book_photos.py --no-rebuild ...    只改清单，不重新生成
 
-照片源目录默认是 /root/photograph，可用 ALBUM_SOURCE 覆盖；
+照片源目录默认是 /root/lixin/digital_album/photograph，可用 ALBUM_SOURCE 覆盖；
 清单路径可用 ALBUM_BOOK_CONFIG 覆盖（生成器会用 --config 的同级目录）。
 """
 from __future__ import annotations
@@ -25,8 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_NAME = "book.json"
 MANIFEST_NAME = "book-photos.json"
 DEFAULT_ALBUM = "泉州"
-SOURCE = Path(os.environ.get("ALBUM_SOURCE", "/root/photograph"))
-UPDATE = Path("/root/start_sh/update-album.sh")
+SOURCE = Path(os.environ.get("ALBUM_SOURCE", "/root/lixin/digital_album/photograph"))
+UPDATE = Path("/root/lixin/digital_album/deploy.py")
 
 IMAGE_EXTS = {
     ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif",
@@ -149,13 +149,13 @@ def remove(name: str, reference: str | Path | None = None, photo_path: str | Pat
 
 def rebuild(enabled: bool) -> None:
     if not enabled:
-        print("已跳过重新生成；下次运行 bash /root/start_sh/update-album.sh 后生效。")
+        print("已跳过重新生成；下次运行 python3 /root/lixin/digital_album/deploy.py 后生效。")
         return
     if not UPDATE.is_file():
         print(f"未找到 {UPDATE}，请手动重新生成画册。", file=sys.stderr)
         return
     print("正在重新生成画册…")
-    subprocess.run(["bash", str(UPDATE)], check=True)
+    subprocess.run([sys.executable, str(UPDATE)], check=True)
 
 
 def main() -> None:

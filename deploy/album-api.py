@@ -2,7 +2,7 @@
 """水上行走画册本地管理接口。
 
 让网页上的「设为封面」「不显示这张」等操作点一下就生效：写 album.json，
-然后调用 /root/start_sh/update-album.sh 重新生成。只监听 127.0.0.1，由 Nginx 反代。
+然后调用 /root/lixin/digital_album/deploy.py 重新生成。只监听 127.0.0.1，由 Nginx 反代。
 
     POST /api/cover        {"file": "P1096445.jpg"}
     POST /api/clear-cover  {"album": "泉州"}
@@ -34,7 +34,7 @@ import tag_photos  # noqa: E402
 
 HOST = "127.0.0.1"
 PORT = 8765
-UPDATE = "/root/start_sh/update-album.sh"
+UPDATE = "/root/lixin/digital_album/deploy.py"
 CACHE = Path("/root/lixin/digital_album/.gallery-cache/manifest.json")
 LOCK = threading.Lock()
 ACTIONS = {"cover", "clear-cover", "hide", "show", "book-add", "book-remove", "delete", "tag", "batch"}
@@ -350,7 +350,7 @@ def update_cover_page(photo_name: str) -> None:
 
 def rebuild() -> None:
     result = subprocess.run(
-        ["bash", UPDATE], capture_output=True, text=True, timeout=300
+        [sys.executable, UPDATE], capture_output=True, text=True, timeout=300
     )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()[-400:]
@@ -367,7 +367,7 @@ def rebuild_async() -> None:
         _rebuild_timer.cancel()
     def run():
         subprocess.Popen(
-            ["bash", UPDATE],
+            [sys.executable, UPDATE],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,

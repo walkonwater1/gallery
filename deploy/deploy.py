@@ -1,23 +1,50 @@
 #!/usr/bin/env python3
-"""水上行走画册一键部署：生成 → 精简 → 部署（防缓存）
+"""水上行走画册统一入口：生成部署 + 相册管理命令。
 
-部署到盒子的 /root/lixin/digital_album/deploy.py，由 /root/start_sh/update-album.sh 调用。
+所有相册相关操作都收敛到本脚本，盒子上不再需要 /root/start_sh/ 下的相册脚本。
+
+用法：
+  python3 deploy.py [update] [源目录] [最大册数]   生成并部署（默认）
+  python3 deploy.py cover [参数...]                 设置/列出封面（set_cover.py）
+  python3 deploy.py hide [参数...]                  隐藏/恢复照片（hide_photo.py）
+  python3 deploy.py book [参数...]                  画册清单（book_photos.py）
+  python3 deploy.py tag [参数...]                   标注景点（tag_photos.py）
+  python3 deploy.py caption [参数...]               AI 画面描述（ai_caption.py）
+  python3 deploy.py similar [参数...]               找相似向量索引（build_similar_index.py）
+  python3 deploy.py install                         首次安装（install-h618.sh）
 """
+from __future__ import annotations
+
 import os
 import re
 import sys
 import shutil
 import fcntl
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/root/lixin/digital_album/photograph')
-MAX_ALBUMS = int(sys.argv[2]) if len(sys.argv) > 2 else None
 WORK = Path('/root/lixin/digital_album')
 SITE = Path('/srv/digital_album')
-STAMP = datetime.now().strftime('%Y%m%d_%H%M%S')
-MAIN = f'album_{STAMP}.html'
-PREFIX = f'album_{STAMP}-'
+
+# 子命令 → 实际执行的脚本（相对 WORK）
+TOOLS = {
+    'cover': 'tools/set_cover.py',
+    'hide': 'tools/hide_photo.py',
+    'book': 'tools/book_photos.py',
+    'tag': 'tools/tag_photos.py',
+    'caption': 'tools/ai_caption.py',
+    'similar': 'tools/build_similar_index.py',
+}
+
+
+def dispatch(command: str, args: list[str]) -> None:
+    if command == 'install':
+        script = WORK / 'deploy/install-h618.sh'
+        subprocess.run(['bash', str(script)] + args, check=True)
+        return
+    script = WORK / TOOLS[command]
+    subprocess.run([sys.executable, str(script)] + args, check=True, cwd=script.parent)
 
 
 def nav_html(active: str) -> str:
@@ -50,57 +77,58 @@ def foot_nav_html() -> str:
     )
 
 
-def clean(html: str, active: str = 'gallery') -> str:
-    html = re.sub(r'<nav class="site-nav".*?</nav>', nav_html(active), html, flags=re.S)
-    html = re.sub(r'<nav class="footer-nav".*?</nav>', foot_nav_html(), html, flags=re.S)
-    html = re.sub(r'<a class="text-link" href="albums\.html">返回手工册集</a>', '', html)
-    html = re.sub(
-        r'href="gallery-([^"]+\.html)"',
-        lambda m: f'href="{PREFIX}{m.group(1)}"',
-        html,
-    )
-    html = html.replace('href="gallery.html"', 'href="index.html"')
-    html = html.replace('href="css/style.css"', f'href="css/style.css?v={STAMP}"')
-    html = html.replace('href="css/ai.css"', f'href="css/ai.css?v={STAMP}"')
-    html = html.replace('href="css/map.css"', f'href="css/map.css?v={STAMP}"')
-    html = html.replace('href="css/globe.css"', f'href="css/globe.css?v={STAMP}"')
-    html = html.replace('href="css/similar.css"', f'href="css/similar.css?v={STAMP}"')
-    html = html.replace('src="js/main.js"', f'src="js/main.js?v={STAMP}"')
-    html = html.replace('src="js/similar.js"', f'src="js/similar.js?v={STAMP}"')
-    html = html.replace('src="js/ai.js"', f'src="js/ai.js?v={STAMP}"')
-    html = html.replace('src="js/map.js"', f'src="js/map.js?v={STAMP}"')
-    html = html.replace('src="js/globe.js"', f'src="js/globe.js?v={STAMP}"')
-    html = html.replace('src="js/site-stats.js"', f'src="js/site-stats.js?v={STAMP}"')
-    html = html.replace('href="assets/favicon.svg"', f'href="assets/favicon.svg?v={STAMP}"')
-    return html
+def update(src: Path, max_albums: int | None) -> None:
+    stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    main = f'album_{stamp}.html'
+    prefix = f'album_{stamp}-'
 
+    def clean(html: str, active: str = 'gallery') -> str:
+        html = re.sub(r'<nav class="site-nav".*?</nav>', nav_html(active), html, flags=re.S)
+        html = re.sub(r'<nav class="footer-nav".*?</nav>', foot_nav_html(), html, flags=re.S)
+        html = re.sub(r'<a class="text-link" href="albums\.html">返回手工册集</a>', '', html)
+        html = re.sub(
+            r'href="gallery-([^"]+\.html)"',
+            lambda m: f'href="{prefix}{m.group(1)}"',
+            html,
+        )
+        html = html.replace('href="gallery.html"', 'href="index.html"')
+        html = html.replace('href="css/style.css"', f'href="css/style.css?v={stamp}"')
+        html = html.replace('href="css/ai.css"', f'href="css/ai.css?v={stamp}"')
+        html = html.replace('href="css/map.css"', f'href="css/map.css?v={stamp}"')
+        html = html.replace('href="css/globe.css"', f'href="css/globe.css?v={stamp}"')
+        html = html.replace('href="css/similar.css"', f'href="css/similar.css?v={stamp}"')
+        html = html.replace('src="js/main.js"', f'src="js/main.js?v={stamp}"')
+        html = html.replace('src="js/similar.js"', f'src="js/similar.js?v={stamp}"')
+        html = html.replace('src="js/ai.js"', f'src="js/ai.js?v={stamp}"')
+        html = html.replace('src="js/map.js"', f'src="js/map.js?v={stamp}"')
+        html = html.replace('src="js/globe.js"', f'src="js/globe.js?v={stamp}"')
+        html = html.replace('src="js/site-stats.js"', f'src="js/site-stats.js?v={stamp}"')
+        html = html.replace('href="assets/favicon.svg"', f'href="assets/favicon.svg?v={stamp}"')
+        return html
 
-def main():
     # 同一时间只允许一个重建；等待锁而不是跳过，确保每次删除最终都会被生成
-    lock_path = Path('/tmp/digital-album-deploy.lock')
-    lock_file = lock_path.open('w')
+    lock_file = Path('/tmp/digital-album-deploy.lock').open('w')
     fcntl.flock(lock_file, fcntl.LOCK_EX)
-    print(f'源目录: {SRC}')
-    print(f'时间戳: {STAMP}')
+    print(f'源目录: {src}')
+    print(f'时间戳: {stamp}')
 
     # 1. 生成
-    import subprocess
     cmd = [sys.executable, str(WORK / 'tools/build_gallery.py'),
-           '--source', str(SRC), '--config', str(WORK / 'gallery.config.json')]
-    if MAX_ALBUMS is not None:
-        cmd += ['--max-albums', str(MAX_ALBUMS)]
+           '--source', str(src), '--config', str(WORK / 'gallery.config.json')]
+    if max_albums is not None:
+        cmd += ['--max-albums', str(max_albums)]
     subprocess.run(cmd, check=True, cwd=WORK)
 
     # 2. 精简 + 部署到带时间戳的新文件名（浏览器无缓存）
     gallery = clean((WORK / 'gallery.html').read_text(encoding='utf-8'))
-    (SITE / MAIN).write_text(gallery, encoding='utf-8')
+    (SITE / main).write_text(gallery, encoding='utf-8')
     (SITE / 'index.html').write_text(gallery, encoding='utf-8')
 
     count = 0
     for p in sorted(WORK.glob('gallery-*.html')):
         html = clean(p.read_text(encoding='utf-8'))
         slug = p.stem[len('gallery-'):]
-        (SITE / f'{PREFIX}{slug}.html').write_text(html, encoding='utf-8')
+        (SITE / f'{prefix}{slug}.html').write_text(html, encoding='utf-8')
         count += 1
 
     ai_src = WORK / 'ai.html'
@@ -123,9 +151,6 @@ def main():
         (SITE / 'js').mkdir(parents=True, exist_ok=True)
         shutil.copy2(stats_src, SITE / 'js' / 'site-stats.js')
 
-    # 足迹地图的 css/map.css、js/map.js、assets/china-path.json 属于静态资源，
-    # 随首次 install-h618.sh 的 rsync 进入站点；日常重建不清理它们。
-
     # 3. 复制生成图：先复制到临时目录，再原子替换，避免中途失败留下残缺目录
     if (WORK / 'assets/generated').exists():
         dest = SITE / 'assets/generated'
@@ -142,11 +167,26 @@ def main():
 
     # 4. 清理旧的时间戳页面（保留最新一套 + index）
     for p in SITE.glob('album_*.html'):
-        if p.name != MAIN and not p.name.startswith(PREFIX):
+        if p.name != main and not p.name.startswith(prefix):
             p.unlink()
 
-    print(f'完成：{count} 册，入口 index.html，新页面 {MAIN}')
+    print(f'完成：{count} 册，入口 index.html，新页面 {main}')
+
+
+def main(argv: list[str]) -> None:
+    if not argv:
+        update(Path('/root/lixin/digital_album/photograph'), None)
+        return
+    first = argv[0]
+    if first in TOOLS or first == 'install':
+        dispatch(first, argv[1:])
+        return
+    if first == 'update':
+        argv = argv[1:]
+    src = Path(argv[0]) if len(argv) > 0 else Path('/root/lixin/digital_album/photograph')
+    max_albums = int(argv[1]) if len(argv) > 1 else None
+    update(src, max_albums)
 
 
 if __name__ == '__main__':
-    main()
+    main(sys.argv[1:])
