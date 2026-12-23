@@ -1042,7 +1042,7 @@ def header_html(
     <div class="shell header-inner">
 {brand_html}      <nav class="site-nav" id="site-nav" aria-label="主导航">
         {years}
-        {nav("gallery.html", "相册", "Archive")}
+        <a href="index.html#film">胶片 <span>Film</span></a>
         {nav("map.html", "足迹", "Map")}
       </nav>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">

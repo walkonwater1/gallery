@@ -55,7 +55,7 @@ def nav_html(active: str) -> str:
     return (
         '<nav class="site-nav" id="site-nav" aria-label="主导航">'
         f'{years}'
-        '<a href="gallery.html">相册 <span>Archive</span></a>'
+        '<a href="index.html#film">胶片 <span>Film</span></a>'
         f'<a href="map.html"{mp}>足迹 <span>Map</span></a>'
         '</nav>'
     )
@@ -68,7 +68,7 @@ def foot_nav_html() -> str:
     return (
         '<nav class="footer-nav" aria-label="页脚导航">'
         f'{years}'
-        '<a href="gallery.html">相册</a>'
+        '<a href="index.html#film">胶片</a>'
         '<a href="map.html">足迹地图</a>'
         '</nav>'
     )
