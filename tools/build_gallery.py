@@ -1024,6 +1024,10 @@ def header_html(
         current = ' aria-current="page"' if active == href else ""
         return f'<a href="{href}"{current}>{label} <span>{en}</span></a>'
 
+    years = "".join(
+        f'<a href="index.html#year-{y}">{y}</a>'
+        for y in (2026, 2025, 2024, 2023, 2022)
+    )
     header_kind = "overlay" if overlay else "paper"
     brand_html = (
         f"""      <a class="brand" href="index.html" aria-label="水上行走首页">
@@ -1037,11 +1041,9 @@ def header_html(
     return f"""  <header class="site-header" data-header="{header_kind}">
     <div class="shell header-inner">
 {brand_html}      <nav class="site-nav" id="site-nav" aria-label="主导航">
-        {nav("index.html", "首页", "Home")}
-        {nav("albums.html", "册集", "Albums")}
+        {years}
         {nav("gallery.html", "相册", "Archive")}
         {nav("map.html", "足迹", "Map")}
-        {nav("about.html", "关于", "About")}
       </nav>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
         <span class="menu-label">菜单</span>
