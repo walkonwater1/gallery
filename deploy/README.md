@@ -191,6 +191,15 @@ sudo bash deploy/install-h618.sh
 `assets/generated/` 会一起部署；`tools/`、`photos/`、`.gallery-cache/` 和
 `gallery.config*.json` 会被排除，不会进入网站目录。
 
+大量更新照片后，如需补生成照片中文画面描述，在 H618 上执行：
+
+```bash
+cd /root/lixin/digital_album
+python3 deploy.py caption
+```
+
+它会短时启动 3090 上的 Ollama，增量生成缺失描述，结束后自动关闭 Ollama 并重建部署网站；不会常驻占用共享主机的显卡。详见 `tools/README.md`。
+
 如果只想快速替换页面、不想跑完整脚本：
 
 ```bash

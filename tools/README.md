@@ -221,27 +221,38 @@ python3 tools/build_gallery.py --source /mnt/nas/photos --album-depth 1
 python3 tools/build_gallery.py --source /mnt/nas/photos --force
 ```
 
-## AI 画面描述（问相册）
+## AI 画面描述（短时调用 3090 Ollama）
 
-`ai_caption.py` 用 3090 上的视觉模型为每张照片生成一句中文画面描述，写进 `.gallery-cache/manifest.json` 的 `ai_description` 字段。H618 上的本地 Agent（`agent/agent_server.py`）据此提供 `search_photos` 工具，让"问相册"能按画面内容检索照片（例如"找找晚霞的照片""有没有拍猫"）。
+`ai_caption.py` 用 3090 上的视觉模型为每张照片生成一句中文画面描述，写进 `.gallery-cache/manifest.json` 的 `ai_description` 字段。描述会保留在缓存中，供足迹地图（Photo Globe）的地点照片画廊等页面展示；`build_gallery.py` 重建网站时不会清掉它。
 
-**前提**：3090 的 Ollama 上要有视觉模型（默认 `llava:7b`）。可用环境变量覆盖：
-
-```bash
-export OLLAMA_BASE=http://172.30.10.18:11434
-export VISION_MODEL=llava:7b
-```
-
-在 H618 上运行（只需运行一次，之后增量补新照片）：
+3090 主机需要与他人共享，Ollama 不常驻。网站已取消「问相册 / 问AI」聊天功能，照片描述改为**批量更新照片后短时调用、生成完即关闭**：
 
 ```bash
 cd /root/lixin/digital_album
-python3 tools/ai_caption.py                    # 处理全部未描述的照片
-python3 tools/ai_caption.py --limit 50         # 先试点 50 张
-python3 tools/ai_caption.py --album 数码/2025  # 只处理某个册集
-python3 tools/ai_caption.py --workers 2        # 并发数（显存有限，建议 1-3）
-python3 tools/ai_caption.py --dry-run          # 只看待处理数量
+python3 deploy.py caption                    # 启 Ollama → 生成缺失描述 → 关 Ollama → 重建部署
+python3 deploy.py caption --workers 2        # 透传 ai_caption.py 参数
+python3 deploy.py caption --limit 50         # 先试点 50 张
+python3 deploy.py caption --album 数码/2025  # 只处理某个册集
+python3 deploy.py caption --dry-run          # 只看待处理数量，不启停 Ollama
 ```
+
+`tools/caption_once.py` 的行为：
+
+- **只在 Ollama 未运行时启动**：先探测 `/api/tags`，若已在运行则不启停、不关闭，避免影响正在共用 3090 的其他人
+- **异常也收尾**：`try/finally` 保证无论成功、失败还是 Ctrl-C，只关闭本脚本启动的 Ollama，释放显存
+- **生成后自动重建部署**：描述落盘后自动运行 `deploy.py update`，让新描述进入足迹地图等页面；只更新描述不重建可加 `--no-build`
+
+**前提**：在 H618 上配置到 3090 的免密 SSH，且允许 `sudo systemctl start/stop ollama`（可给该用户配置 sudo NOPASSWD）。3090 上需有视觉模型（默认 `llava:7b`）。默认参数可用环境变量覆盖：
+
+```bash
+export OLLAMA_SSH=lixin@172.30.10.18
+export OLLAMA_BASE=http://172.30.10.18:11434
+export OLLAMA_START_CMD='sudo systemctl start ollama'
+export OLLAMA_STOP_CMD='sudo systemctl stop ollama'
+export VISION_MODEL=llava:7b
+```
+
+如果 3090 上的 Ollama 由你手动启停，可加 `--no-manage` 跳过 SSH 控制；调试时 `--keep-ollama` 可保留服务不关。
 
 脚本特点：
 
@@ -249,20 +260,7 @@ python3 tools/ai_caption.py --dry-run          # 只看待处理数量
 - **省资源**：用 480px 缩略图作为输入，失败自动重试一次
 - **不丢数据**：`build_gallery.py` 重建网站时会保留 `ai_description`，即使调整了图片尺寸也不会清掉
 
-后台批量跑（照片多时所需时间较长）：
-
-```bash
-nohup python3 tools/ai_caption.py --workers 2 >> /root/lixin/agent/ai_caption.log 2>&1 &
-tail -f /root/lixin/agent/ai_caption.log       # 查看进度
-```
-
-生成描述后建议重启 Agent 服务，让它重新加载 manifest：
-
-```bash
-systemctl restart local-agent
-```
-
-> 提示：llava:7b 的识别偶尔会有偏差，但用于"按画面找照片"足够。若需更精准，可在升级 3090 的 Ollama 后换用 `qwen2.5-vl` 等新模型（通过 `VISION_MODEL` 指定）。
+> 提示：llava:7b 的识别偶尔会有偏差，但用于画面描述与地点画廊足够。若需更精准，可换用 `qwen2.5-vl` 等新模型（通过 `VISION_MODEL` 指定）。
 
 ## 足迹地图 · Photo Globe
 

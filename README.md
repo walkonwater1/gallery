@@ -471,7 +471,8 @@ sudo mount -t cifs //NAS-IP/共享名 /mnt/nas \
 
 | 位置 | 作用 |
 | --- | --- |
-| `tools/ai_caption.py` | 用 3090 视觉模型生成照片中文画面描述，写入 manifest（供「问相册」检索） |
+| `tools/ai_caption.py` | 用 3090 视觉模型生成照片中文画面描述，写入 manifest（供足迹地图画廊展示） |
+| `tools/caption_once.py` | 批量更新照片后短时启停 3090 Ollama 生成描述并自动重建部署 |
 | `tools/city_coords.py` | 足迹地图地点到经纬度的映射（新增地点在这里补坐标） |
 | `js/globe.js` / `css/globe.css` | 3D 照片地球的渲染与交互 |
 | `find_album_roots()` | 识别第几层文件夹是一册 |
@@ -580,6 +581,7 @@ digital_album/
 - 支持增量构建、`--dry-run` 试运行和 `gallery.config.json` 固定参数
 - 支持 JPEG / PNG / WebP / TIFF；RAW 需要 `exiftool`，HEIC 需要 `pillow-heif`
 - 生成结果仍为纯静态文件，可直接用 Nginx / H618 部署
+- 照片中文画面描述在批量更新后短时调用 3090 Ollama 生成，结束后自动关闭，不常驻占用显卡；网站不再提供「问AI」聊天入口
 
 ## 如何替换成自己的内容
 

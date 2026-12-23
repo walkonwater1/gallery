@@ -1041,7 +1041,6 @@ def header_html(
         {nav("albums.html", "册集", "Albums")}
         {nav("gallery.html", "相册", "Archive")}
         {nav("map.html", "足迹", "Map")}
-        {nav("ai.html", "问相册", "Ask AI")}
         {nav("about.html", "关于", "About")}
       </nav>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
@@ -1480,62 +1479,6 @@ def gallery_html(albums: list[Album], depth: int) -> str:
 """
 
 
-def ai_context(albums: list[Album]) -> str:
-    """生成嵌入“问相册”页面的相册资料，随每次构建自动更新。"""
-    all_photos: list[Photo] = []
-    seen: set[str] = set()
-    rows: list[tuple[str, int, str, datetime]] = []
-    for album in albums:
-        photos = album.photos
-        for photo in photos:
-            if photo.digest not in seen:
-                seen.add(photo.digest)
-                all_photos.append(photo)
-        dates = [p.taken_at for p in photos if p.taken_at]
-        span = ""
-        first_date = datetime.max
-        if dates:
-            lo, hi = min(dates), max(dates)
-            first_date = lo
-            span = f"{lo:%Y.%m.%d}" if lo.date() == hi.date() else f"{lo:%Y.%m.%d} — {hi:%Y.%m.%d}"
-        rows.append((str(album.rel), len(photos), span, first_date))
-    rows.sort(key=lambda row: (row[3], row[0]))
-
-    cameras: dict[str, int] = {}
-    lenses: dict[str, int] = {}
-    for photo in all_photos:
-        cam = (photo.camera or "").strip()
-        if cam:
-            cameras[cam] = cameras.get(cam, 0) + 1
-        lens = (photo.lens or "").strip()
-        if lens:
-            lenses[lens] = lenses.get(lens, 0) + 1
-
-    lines = [
-        f"《水上行走》电子画册资料（{datetime.now():%Y-%m-%d} 更新）",
-        "",
-        f"共收录 {len(all_photos)} 张照片，{len(albums)} 个册集。",
-        "",
-        "【册集列表】",
-    ]
-    for rel, count, span, _ in rows:
-        suffix = f"（{span}）" if span else ""
-        lines.append(f"- {rel}：{count} 张{suffix}")
-    if cameras:
-        lines += ["", "【常用相机】"]
-        for name, count in sorted(cameras.items(), key=lambda kv: (-kv[1], kv[0]))[:10]:
-            lines.append(f"- {name}：{count} 张")
-    if lenses:
-        lines += ["", "【常用镜头】"]
-        for name, count in sorted(lenses.items(), key=lambda kv: (-kv[1], kv[0]))[:10]:
-            lines.append(f"- {name}：{count} 张")
-    lines += [
-        "",
-        "网站入口：公司内网 http://172.30.10.40:8080/ ，Tailscale http://100.93.37.5:8080/ 。",
-    ]
-    return "\n".join(lines)
-
-
 def map_data(albums: list[Album]) -> dict[str, Any]:
     """聚合足迹地图数据：地点 -> 照片数 / 年份 / 缩略图 / AI 描述 / 画廊采样。
 
@@ -1714,86 +1657,6 @@ def map_page_html(albums: list[Album]) -> str:
   <script>window.MAP_DATA = {data_js};</script>
   <script src="js/main.js"></script>
   <script src="js/globe.js"></script>
-</body>
-</html>
-"""
-
-
-def ai_page_html(albums: list[Album]) -> str:
-    total_photos = sum(a.count for a in albums)
-    context_js = json.dumps(
-        ai_context(albums), ensure_ascii=False
-    ).replace("</", "<\\/")
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#141310">
-  <title>问相册 · 水上行走</title>
-  <meta name="description" content="向本地 AI 提问，了解这本电子画册里的照片、相机与旅途。">
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <script>document.documentElement.classList.add("js");</script>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/ai.css">
-</head>
-<body id="top" class="page-archive page-ai">
-  <a class="skip-link" href="#main">跳到主要内容</a>
-
-{header_html("ai.html")}
-
-  <main id="main">
-    <section class="page-intro shell ai-intro">
-      <div class="page-intro-head">
-        <div class="reveal">
-          <h1>问相册<small>Ask the Archive</small></h1>
-        </div>
-        <aside class="page-intro-aside reveal reveal-delay-1">
-          <div class="page-stats" aria-label="相册数据">
-            <div><strong>{len(albums):02d}</strong><span>册集</span></div>
-            <div><strong>{total_photos}</strong><span>影像</span></div>
-          </div>
-        </aside>
-      </div>
-    </section>
-
-    <section class="shell ai-shell" id="ai-chat">
-      <div class="ai-panel">
-        <div class="ai-panel-head">
-          <span class="ai-status"><i class="ai-status-dot" aria-hidden="true"></i><span id="ai-status-text">就绪</span></span>
-          <span class="ai-controls">
-            <span class="ai-mode-switch" role="group" aria-label="对话模式">
-              <button type="button" class="ai-mode-btn is-active" data-ai-mode="chat" aria-pressed="true">问答</button>
-              <button type="button" class="ai-mode-btn" data-ai-mode="agent" aria-pressed="false">Agent</button>
-            </span>
-            <button type="button" class="ai-clear" id="ai-clear">清空</button>
-          </span>
-        </div>
-
-        <div class="ai-messages" id="ai-messages" aria-live="polite">
-          <div class="ai-empty" aria-hidden="true">
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 11.5h30a3.5 3.5 0 0 1 3.5 3.5v16a3.5 3.5 0 0 1-3.5 3.5H23l-8.5 7v-7H9A3.5 3.5 0 0 1 5.5 31V15A3.5 3.5 0 0 1 9 11.5Z"/>
-              <circle cx="16" cy="23" r="1.3" fill="currentColor" stroke="none"/>
-              <circle cx="24" cy="23" r="1.3" fill="currentColor" stroke="none"/>
-              <circle cx="32" cy="23" r="1.3" fill="currentColor" stroke="none"/>
-            </svg>
-          </div>
-        </div>
-
-        <form class="ai-form" id="ai-form">
-          <div class="ai-input-wrap">
-            <textarea id="ai-input" class="ai-input" rows="1" placeholder="输入问题…" aria-label="输入问题"></textarea>
-          </div>
-          <button type="submit" class="ai-send" id="ai-send">发送</button>
-        </form>
-      </div>
-    </section>
-  </main>
-
-  <script>window.AI_CONTEXT = {context_js};</script>
-  <script src="js/main.js"></script>
-  <script src="js/ai.js"></script>
 </body>
 </html>
 """
@@ -2492,7 +2355,6 @@ def main() -> None:
         print("没有找到包含照片的册集文件夹，生成空白相册。")
         write_if_changed(output / "gallery.html", gallery_html([], depth))
         write_if_changed(output / "map.html", map_page_html([]))
-        write_if_changed(output / "ai.html", ai_page_html([]))
         write_if_changed(output / "js" / "site-stats.js", site_stats_js([]))
         book_photos.write_manifest(
             output, book_photos.load(args.config)["album"], []
@@ -2527,7 +2389,6 @@ def main() -> None:
         print("所有文件夹都没有可用照片，生成空白相册。")
         write_if_changed(output / "gallery.html", gallery_html([], depth))
         write_if_changed(output / "map.html", map_page_html([]))
-        write_if_changed(output / "ai.html", ai_page_html([]))
         write_if_changed(output / "js" / "site-stats.js", site_stats_js([]))
         book_photos.write_manifest(output, book_config["album"], [])
         return
@@ -2538,13 +2399,12 @@ def main() -> None:
     book_selected = select_book_photos(albums, book_config)
 
     new_files: set[str] = {
-        "gallery.html", "map.html", "ai.html", book_photos.MANIFEST_NAME,
+        "gallery.html", "map.html", book_photos.MANIFEST_NAME,
         "js/site-stats.js",
     }
     pages: dict[str, str] = {
         "gallery.html": gallery_html(albums, depth),
         "map.html": map_page_html(albums),
-        "ai.html": ai_page_html(albums),
         "js/site-stats.js": site_stats_js(albums),
     }
 

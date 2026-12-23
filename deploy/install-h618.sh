@@ -83,6 +83,15 @@ else
   warn "未找到原图目录 $PHOTO_DIR，灯箱原图将不可用；可用 PHOTO_DIR=... 指定"
 fi
 
+# ---------- 停用旧的常驻问相册 Agent ----------
+# 3090 主机需要共享，Ollama 不再常驻；照片描述改为批量更新后短时调用。
+if [[ -f /etc/systemd/system/local-agent.service ]]; then
+  log "停用旧的 local-agent 服务"
+  systemctl disable --now local-agent.service || true
+  rm -f /etc/systemd/system/local-agent.service
+  systemctl daemon-reload
+fi
+
 # ---------- 安装 Nginx 配置 ----------
 log "安装 Nginx 站点配置"
 install -m 0644 "$NGINX_CONF" /etc/nginx/sites-available/album

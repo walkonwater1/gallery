@@ -9,7 +9,7 @@
   python3 deploy.py hide [参数...]                  隐藏/恢复照片（hide_photo.py）
   python3 deploy.py book [参数...]                  画册清单（book_photos.py）
   python3 deploy.py tag [参数...]                   标注景点（tag_photos.py）
-  python3 deploy.py caption [参数...]               AI 画面描述（ai_caption.py）
+  python3 deploy.py caption [参数...]               批量生成照片描述（短时启停 3090 Ollama）
   python3 deploy.py similar [参数...]               找相似向量索引（build_similar_index.py）
   python3 deploy.py install                         首次安装（install-h618.sh）
 """
@@ -33,7 +33,7 @@ TOOLS = {
     'hide': 'tools/hide_photo.py',
     'book': 'tools/book_photos.py',
     'tag': 'tools/tag_photos.py',
-    'caption': 'tools/ai_caption.py',
+    'caption': 'tools/caption_once.py',
     'similar': 'tools/build_similar_index.py',
 }
 
@@ -48,7 +48,6 @@ def dispatch(command: str, args: list[str]) -> None:
 
 
 def nav_html(active: str) -> str:
-    ai = ' aria-current="page"' if active == 'ai' else ''
     mp = ' aria-current="page"' if active == 'map' else ''
     years = ''.join(
         f'<a href="index.html#year-{y}">{y}</a>' for y in (2026, 2025, 2024, 2023, 2022)
@@ -58,7 +57,6 @@ def nav_html(active: str) -> str:
         f'{years}'
         '<a href="index.html#film">胶片</a>'
         f'<a href="map.html"{mp}>足迹 <span>Map</span></a>'
-        f'<a href="ai.html"{ai}>问相册 <span>Ask AI</span></a>'
         '</nav>'
     )
 
@@ -72,7 +70,6 @@ def foot_nav_html() -> str:
         f'{years}'
         '<a href="index.html#film">胶片</a>'
         '<a href="map.html">足迹地图</a>'
-        '<a href="ai.html">问相册</a>'
         '</nav>'
     )
 
@@ -93,13 +90,11 @@ def update(src: Path, max_albums: int | None) -> None:
         )
         html = html.replace('href="gallery.html"', 'href="index.html"')
         html = html.replace('href="css/style.css"', f'href="css/style.css?v={stamp}"')
-        html = html.replace('href="css/ai.css"', f'href="css/ai.css?v={stamp}"')
         html = html.replace('href="css/map.css"', f'href="css/map.css?v={stamp}"')
         html = html.replace('href="css/globe.css"', f'href="css/globe.css?v={stamp}"')
         html = html.replace('href="css/similar.css"', f'href="css/similar.css?v={stamp}"')
         html = html.replace('src="js/main.js"', f'src="js/main.js?v={stamp}"')
         html = html.replace('src="js/similar.js"', f'src="js/similar.js?v={stamp}"')
-        html = html.replace('src="js/ai.js"', f'src="js/ai.js?v={stamp}"')
         html = html.replace('src="js/map.js"', f'src="js/map.js?v={stamp}"')
         html = html.replace('src="js/globe.js"', f'src="js/globe.js?v={stamp}"')
         html = html.replace('src="js/site-stats.js"', f'src="js/site-stats.js?v={stamp}"')
@@ -130,13 +125,6 @@ def update(src: Path, max_albums: int | None) -> None:
         slug = p.stem[len('gallery-'):]
         (SITE / f'{prefix}{slug}.html').write_text(html, encoding='utf-8')
         count += 1
-
-    ai_src = WORK / 'ai.html'
-    if ai_src.exists():
-        (SITE / 'ai.html').write_text(
-            clean(ai_src.read_text(encoding='utf-8'), 'ai'), encoding='utf-8'
-        )
-        print('写入：ai.html（问相册）')
 
     map_src = WORK / 'map.html'
     if map_src.exists():
