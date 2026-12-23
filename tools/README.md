@@ -225,10 +225,13 @@ python3 tools/build_gallery.py --source /mnt/nas/photos --force
 
 `ai_caption.py` 用 3090 上的视觉模型为每张照片生成一句中文画面描述，写进 `.gallery-cache/manifest.json` 的 `ai_description` 字段。描述会保留在缓存中，供足迹地图（Photo Globe）的地点照片画廊等页面展示；`build_gallery.py` 重建网站时不会清掉它。
 
-3090 主机需要与他人共享，Ollama 不常驻。网站已取消「问相册 / 问AI」聊天功能，照片描述改为**批量更新照片后短时调用、生成完即关闭**：
+3090 主机需要与他人共享，Ollama 不常驻。网站已取消「问相册 / 问AI」聊天功能，照片描述改为**批量更新照片后短时调用、生成完即关闭**。
+
+先跑一次 `deploy.py update` 生成新照片的缩略图缓存（描述以 480px 缩略图作为输入），再补描述：
 
 ```bash
 cd /root/lixin/digital_album
+python3 deploy.py update                     # 大量更新照片，生成缩略图与静态页
 python3 deploy.py caption                    # 启 Ollama → 生成缺失描述 → 关 Ollama → 重建部署
 python3 deploy.py caption --workers 2        # 透传 ai_caption.py 参数
 python3 deploy.py caption --limit 50         # 先试点 50 张

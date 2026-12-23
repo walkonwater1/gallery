@@ -191,10 +191,11 @@ sudo bash deploy/install-h618.sh
 `assets/generated/` 会一起部署；`tools/`、`photos/`、`.gallery-cache/` 和
 `gallery.config*.json` 会被排除，不会进入网站目录。
 
-大量更新照片后，如需补生成照片中文画面描述，在 H618 上执行：
+大量更新照片后，先执行 `python3 deploy.py update` 生成新照片的缩略图缓存，再补生成中文画面描述：
 
 ```bash
 cd /root/lixin/digital_album
+python3 deploy.py update
 python3 deploy.py caption
 ```
 
