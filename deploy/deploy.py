@@ -47,10 +47,22 @@ def dispatch(command: str, args: list[str]) -> None:
     subprocess.run([sys.executable, str(script)] + args, check=True, cwd=script.parent)
 
 
-def nav_html(active: str) -> str:
+def album_years(src: Path) -> tuple[str, ...]:
+    """数码/ 下实际存在的年份目录（含尚未放照片的年份），降序。"""
+    digital = Path(src) / '数码'
+    years: set[str] = set()
+    if digital.is_dir():
+        for item in digital.iterdir():
+            if item.is_dir() and re.fullmatch(r"\d{4}", item.name):
+                years.add(item.name)
+    return tuple(sorted(years, reverse=True)) or ('2026', '2025', '2024', '2023', '2022')
+
+
+def nav_html(active: str, years_list: tuple[str, ...] | None = None) -> str:
     mp = ' aria-current="page"' if active == 'map' else ''
     years = ''.join(
-        f'<a href="index.html#year-{y}">{y}</a>' for y in (2026, 2025, 2024, 2023, 2022)
+        f'<a href="index.html#year-{y}">{y}</a>'
+        for y in (years_list or album_years(WORK / 'photograph'))
     )
     return (
         '<nav class="site-nav" id="site-nav" aria-label="主导航">'
@@ -61,9 +73,10 @@ def nav_html(active: str) -> str:
     )
 
 
-def foot_nav_html() -> str:
+def foot_nav_html(years_list: tuple[str, ...] | None = None) -> str:
     years = ''.join(
-        f'<a href="index.html#year-{y}">{y}</a>' for y in (2026, 2025, 2024, 2023, 2022)
+        f'<a href="index.html#year-{y}">{y}</a>'
+        for y in (years_list or album_years(WORK / 'photograph'))
     )
     return (
         '<nav class="footer-nav" aria-label="页脚导航">'
@@ -78,10 +91,11 @@ def update(src: Path, max_albums: int | None) -> None:
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     main = f'album_{stamp}.html'
     prefix = f'album_{stamp}-'
+    nav_years = album_years(src)
 
     def clean(html: str, active: str = 'gallery') -> str:
-        html = re.sub(r'<nav class="site-nav".*?</nav>', nav_html(active), html, flags=re.S)
-        html = re.sub(r'<nav class="footer-nav".*?</nav>', foot_nav_html(), html, flags=re.S)
+        html = re.sub(r'<nav class="site-nav".*?</nav>', nav_html(active, nav_years), html, flags=re.S)
+        html = re.sub(r'<nav class="footer-nav".*?</nav>', foot_nav_html(nav_years), html, flags=re.S)
         html = re.sub(r'<a class="text-link" href="albums\.html">返回手工册集</a>', '', html)
         html = re.sub(
             r'href="gallery-([^"]+\.html)"',
@@ -133,11 +147,15 @@ def update(src: Path, max_albums: int | None) -> None:
         )
         print('写入：map.html（足迹地图）')
 
-    # 关于页：写入统计脚本（供数据看板读取）
-    stats_src = WORK / 'js' / 'site-stats.js'
-    if stats_src.exists():
-        (SITE / 'js').mkdir(parents=True, exist_ok=True)
-        shutil.copy2(stats_src, SITE / 'js' / 'site-stats.js')
+    # 同步相册前端源码：水印风格、灯箱逻辑、样式都随一键部署一起更新
+    for folder in ('css', 'js'):
+        src_dir = WORK / folder
+        dst_dir = SITE / folder
+        if src_dir.exists():
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            for item in src_dir.iterdir():
+                if item.is_file():
+                    shutil.copy2(item, dst_dir / item.name)
 
     # 3. 复制生成图：先复制到临时目录，再原子替换，避免中途失败留下残缺目录
     if (WORK / 'assets/generated').exists():
@@ -153,9 +171,25 @@ def update(src: Path, max_albums: int | None) -> None:
             for name in dirs + files:
                 shutil.chown(os.path.join(root, name), 33, 33)
 
-    # 4. 清理旧的时间戳页面（保留最新一套 + index）
+    # 4. 旧时间戳页面转为轻量重定向，避免浏览器/书签缓存旧链接后打不开
+    latest_by_slug = {
+        p.name[len(prefix):]: p.name
+        for p in SITE.glob(f'{prefix}*.html')
+    }
     for p in SITE.glob('album_*.html'):
-        if p.name != main and not p.name.startswith(prefix):
+        if p.name == main or p.name.startswith(prefix):
+            continue
+        slug = re.sub(r'^album_\d{8}_\d{6}-', '', p.name)
+        target = latest_by_slug.get(slug)
+        if target:
+            redirect = (
+                '<!doctype html><meta charset="utf-8">'
+                f'<meta http-equiv="refresh" content="0;url={target}">'
+                f'<script>location.replace("{target}")</script>'
+            )
+            if p.read_text(encoding='utf-8') != redirect:
+                p.write_text(redirect, encoding='utf-8')
+        else:
             p.unlink()
 
     print(f'完成：{count} 册，入口 index.html，新页面 {main}')

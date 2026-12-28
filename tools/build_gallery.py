@@ -62,6 +62,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = ROOT
 DEFAULT_CACHE = ROOT / ".gallery-cache" / "manifest.json"
 DEFAULT_MISSING_CAMERA = "Olympus OM1 50 1.8"
+FILM_CAMERA = "OM1 50mm 1.8"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_photos  # noqa: E402
@@ -460,6 +461,20 @@ def iter_images(directory: Path) -> Iterable[Path]:
             yield path
 
 
+def find_empty_year_dirs(source: Path) -> list[str]:
+    """数码/ 下已创建但还没有任何照片的年份目录。"""
+    digital = source / "数码"
+    if not digital.is_dir():
+        return []
+    years: list[str] = []
+    for p in sorted(digital.iterdir(), key=lambda x: natural_key(x.name), reverse=True):
+        if not p.is_dir() or not re.fullmatch(r"\d{4}", p.name):
+            continue
+        if not any(iter_images(p)):
+            years.append(p.name)
+    return years
+
+
 def find_album_roots(source: Path, depth: int) -> list[Path]:
     if depth == 0:
         return [source] if any(iter_images(source)) else []
@@ -652,9 +667,9 @@ def build_photo_caption(photo: Photo, location: str, configured: str) -> str:
     parts = [photo.date_label]
     relative = Path(photo.rel_source)
     camera = photo.camera
-    # 胶片扫描件的 EXIF 相机通常是扫描仪型号，改用“胶片/型号/”里的型号。
+    # 胶片统一使用记录相机：OM1 50mm 1.8。
     if len(relative.parts) >= 2 and relative.parts[0] == "胶片":
-        camera = relative.parts[1]
+        camera = FILM_CAMERA
     if not camera:
         camera = DEFAULT_MISSING_CAMERA
     if camera:
@@ -992,6 +1007,11 @@ def build_album(
         first = re.split(r"(?<=[。！？!?])", prologue)[0].strip()
         description = first[:90]
 
+    if rel.parts and rel.parts[0] == "胶片":
+        for chapter in chapters:
+            for photo in chapter.photos:
+                photo.camera = FILM_CAMERA
+
     return Album(
         source=album_dir,
         rel=str(rel),
@@ -1013,6 +1033,9 @@ def build_album(
 # HTML 渲染
 # ---------------------------------------------------------------------------
 
+NAV_YEARS: tuple[str, ...] = ("2026", "2025", "2024", "2023", "2022")
+
+
 def header_html(
     active: str,
     overlay: bool = False,
@@ -1026,7 +1049,7 @@ def header_html(
 
     years = "".join(
         f'<a href="index.html#year-{y}">{y}</a>'
-        for y in (2026, 2025, 2024, 2023, 2022)
+        for y in NAV_YEARS
     )
     header_kind = "overlay" if overlay else "paper"
     brand_html = (
@@ -1072,6 +1095,58 @@ def sizes_for(css_class: str) -> str:
     return "(max-width: 760px) 100vw, 900px"
 
 
+def wm_brand_key(camera: str) -> str | None:
+    """与 Watermark APP 图标库一致的品牌识别；松下统一使用 LUMIX 图标。"""
+    s = camera.lower()
+    for key in ("leica", "hasselblad", "fujifilm", "olympus", "om system",
+                "om1", "om-1",
+                "panasonic", "lumix", "sony", "canon", "nikon", "ricoh",
+                "pentax", "sigma", "apple", "xiaomi", "huawei", "dji", "gopro"):
+        if key in s:
+            if key in ("panasonic", "lumix"):
+                return "lumix"
+            if key in ("om1", "om-1"):
+                return "olympus"
+            return key.replace(" ", "-")
+    return None
+
+
+def wm_line_from(caption: str) -> tuple[str | None, str, str]:
+    """把相册 caption 拆成品牌图标、相机型号与拍摄参数三段。"""
+    tokens = [t.strip() for t in re.split(r"·", caption or "") if t.strip()]
+    if tokens and re.match(r"^\d{4}[./-]\d{1,2}[./-]\d{1,2}$", tokens[0]):
+        tokens.pop(0)
+    camera, fnum, iso, exp, focal = "", "", "", "", ""
+    for t in tokens:
+        m = re.match(r"^f/?([0-9.]+)$", t, re.I)
+        if m:
+            fnum = "F" + f"{round(float(m.group(1)), 1):.1f}"
+            continue
+        m = re.match(r"^ISO\s*(\d+)$", t, re.I)
+        if m:
+            iso = "ISO" + m.group(1)
+            continue
+        m = re.match(r"^(\d+(?:\.\d+)?s|\d+/\d+s?)$", t, re.I)
+        if m:
+            v = m.group(1)
+            exp = v.rstrip("s") if "/" in v else v
+            continue
+        m = re.match(r"^(\d+(?:\.\d+)?)mm$", t, re.I)
+        if m:
+            focal = str(round(float(m.group(1))))
+            continue
+        if not camera:
+            camera = t
+    brand = wm_brand_key(camera)
+    if brand:
+        # 去掉相机名开头的品牌词，改由嵌入行首的 Logo 图标表示，避免重复
+        aliases = {"lumix": ("panasonic", "lumix")}
+        for word in aliases.get(brand, (brand.replace("-", " "),)):
+            camera = re.sub(r"^" + re.escape(word) + r"\s+", "", camera, flags=re.I).strip()
+    exif = " ".join(p for p in (fnum, iso, exp, focal) if p)
+    return brand, camera, exif
+
+
 def figure_html(photo: Photo, number: int, css_class: str = "photo", in_grid: bool = False) -> str:
     default = photo.default
     if photo.caption and photo.location:
@@ -1115,36 +1190,41 @@ def figure_html(photo: Photo, number: int, css_class: str = "photo", in_grid: bo
         if cap_date:
             right_html += f'<span class="cap-time">{e(cap_date)}</span>'
 
-    # 网格里的竖图：相机参数放到照片侧边竖排，避免图注换行挤压
-    portrait_grid = in_grid and is_portrait(photo)
-    if portrait_grid:
-        side_bits = [f'<span class="cap-no">No. {number:02d}</span>']
-        if grid_camera:
-            side_bits.append(f'<span class="cap-cam">{e(grid_camera)}</span>')
-        if grid_exposure:
-            side_bits.append(f'<span class="cap-exposure">{e(grid_exposure)}</span>')
-        side = "".join(side_bits)
-        return f"""          <figure class="{e(css_class)} photo--side-note">
-            <div class="photo-frame">
-              <a class="photo-link" href="{e(original_href)}"
-                 data-caption="{e(photo.caption)}"{location_attr}
-                 data-photo-file="{e(photo_file)}"
-                 data-photo-path="{e(photo.rel_source)}">
-                <img src="{e(default["path"])}"
-                     srcset="{e(srcset_for(photo))}"
-                     sizes="{e(sizes)}"
-                     alt="{e(alt)}" width="{default["w"]}" height="{default["h"]}" loading="{loading}">
-              </a>
-              <aside class="photo-side-note">{side}</aside>
-            </div>
+    # 网格缩略图：Watermark APP 相纸风格（左侧品牌图标 + 相机型号，右侧光圈/ISO/快门/焦距）
+    if in_grid:
+        brand, camera, exif = wm_line_from(photo.caption)
+        left_parts = []
+        if brand:
+            badge_special = {
+                "lumix": ("wm-badge wm-badge--lumix", "0 0 60 13"),
+                "olympus": ("wm-badge wm-badge--olympus", "0 0 240 49"),
+                "fujifilm": ("wm-badge wm-badge--fujifilm", "0 0 180 32"),
+            }
+            badge_class, badge_box = badge_special.get(brand, ("wm-badge", "0 0 60 24"))
+            left_parts.append(
+                f'<svg class="{badge_class}" viewBox="{badge_box}" aria-hidden="true">'
+                f'<use href="#wm-brand-{brand}"></use></svg>'
+            )
+        left = f'<span class="wm-left">{"".join(left_parts)}</span>' if left_parts else ""
+        right_text = " ".join(p for p in (camera, exif) if p)
+        right = f'<span class="wm-exif">{e(right_text)}</span>' if right_text else ""
+        foot = f'<span class="wm-foot">{left}{right}</span>' if (left or right) else ""
+        orient = "wm-portrait" if is_portrait(photo) else "wm-landscape"
+        return f"""          <figure class="{e(css_class)} {orient}">
+            <a class="photo-link" href="{e(original_href)}"
+               data-caption="{e(photo.caption)}"{location_attr}
+               data-photo-file="{e(photo_file)}"
+               data-photo-path="{e(photo.rel_source)}">
+              <img src="{e(default["path"])}"
+                   srcset="{e(srcset_for(photo))}"
+                   sizes="{e(sizes)}"
+                   alt="{e(alt)}" width="{default["w"]}" height="{default["h"]}" loading="{loading}">
+              {foot}
+            </a>
           </figure>"""
 
-    shown_cam = grid_camera if in_grid else cam_text
+    shown_cam = cam_text
     shown_cam_html = f'<span class="cap-cam">{e(shown_cam)}</span>' if shown_cam else ""
-    exposure_html = (
-        f'<span class="cap-exposure">{e(grid_exposure)}</span>'
-        if in_grid and grid_exposure else ""
-    )
     return f"""          <figure class="{e(css_class)}">
             <a class="photo-link" href="{e(original_href)}"
                data-caption="{e(photo.caption)}"{location_attr}
@@ -1156,8 +1236,8 @@ def figure_html(photo: Photo, number: int, css_class: str = "photo", in_grid: bo
                    alt="{e(alt)}" width="{default["w"]}" height="{default["h"]}" loading="{loading}">
             </a>
             <figcaption>
-              <span class="cap-left"><span class="cap-no">No. {number:02d}</span>{shown_cam_html}</span>
-              <span class="cap-right">{right_html}{exposure_html}</span>
+              <span class="cap-left">{shown_cam_html}</span>
+              <span class="cap-right">{right_html}</span>
             </figcaption>
           </figure>"""
 
@@ -1183,22 +1263,11 @@ def photos_html(photos: list[Photo], start_number: int = 1) -> str:
         portrait = all(is_portrait(p) for p in group)
         cls = "photo-grid--portrait" if portrait else "photo-grid--mixed"
         ratios = [p.width / max(p.height, 1) for p in group]
-        side_notes = [is_portrait(p) for p in group]
         ratio_sum = sum(ratios)
-        side_count = sum(side_notes)
-        caption_ratio_sum = sum(
-            r for r, side in zip(ratios, side_notes) if not side
-        )
-        base = (
-            f"(100% - {len(group) - 1} * var(--photo-grid-gap)"
-            f" - {side_count} * var(--photo-side-space)"
-            f" + {caption_ratio_sum:.4f} * var(--photo-caption-space))"
-        )
+        # 列宽严格按宽高比分配，配合统一比例的相纸白边，使同排照片等高、底部对齐
         columns = " ".join(
-            f"calc({base} * {r / ratio_sum:.6f}"
-            + (" + var(--photo-side-space))" if side
-               else f" - {r:.4f} * var(--photo-caption-space))")
-            for r, side in zip(ratios, side_notes)
+            f"calc((100% - {len(group) - 1} * var(--photo-grid-gap)) * {r / ratio_sum:.6f})"
+            for r in ratios
         )
         return f'          <div class="photo-grid {cls}" style="--photo-columns: {columns}">\n{body}\n          </div>'
 
@@ -1315,7 +1384,6 @@ def album_html(album: Album, index: int, total: int, next_album: Album | None) -
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <script>document.documentElement.classList.add("js");</script>
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/similar.css">
 </head>
 <body id="top" class="page-album album-auto">
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -1370,13 +1438,12 @@ def album_html(album: Album, index: int, total: int, next_album: Album | None) -
 
 
   <script src="js/main.js"></script>
-  <script src="js/similar.js"></script>
 </body>
 </html>
 """
 
 
-def gallery_html(albums: list[Album], depth: int) -> str:
+def gallery_html(albums: list[Album], depth: int, empty_years: list[str] | None = None) -> str:
     def card(album: Album) -> str:
         cover = album.cover.default
         thumb = album.cover.outputs.get("480") or cover
@@ -1401,6 +1468,19 @@ def gallery_html(albums: list[Album], depth: int) -> str:
           </div>
         </article>"""
 
+    def placeholder_card(year: str) -> str:
+        return f"""        <article class="archive-item is-landscape archive-item--empty reveal">
+          <div class="archive-visual archive-visual--empty" aria-label="{e(year)} 年相册，等待放入照片">
+            <span class="archive-empty-mark">{e(year)}</span>
+          </div>
+          <div class="archive-copy">
+            <h2>{e(year)}</h2>
+            <div class="archive-meta">
+              <span>等待放入照片</span>
+            </div>
+          </div>
+        </article>"""
+
     digital = [a for a in albums if a.rel == "数码" or a.rel.startswith("数码/")]
     film = [a for a in albums if a.rel == "胶片" or a.rel.startswith("胶片/")]
     other = [a for a in albums if not (
@@ -1413,12 +1493,14 @@ def gallery_html(albums: list[Album], depth: int) -> str:
         parts = album.rel.split("/")
         year = parts[1] if len(parts) > 1 else (album.year or "其他")
         by_year.setdefault(year, []).append(album)
+    for year in (empty_years or []):
+        by_year.setdefault(year, [])
     year_keys = sorted(by_year, reverse=True)
 
     sections: list[str] = []
     for year in year_keys:
         anchor = f"year-{year}"
-        cards = chr(10).join(card(a) for a in by_year[year])
+        cards = chr(10).join(card(a) for a in by_year[year]) or placeholder_card(year)
         sections.append(f"""    <section class="archive year-group" id="{anchor}" aria-label="{e(year)} 年数码册">
       <div class="shell">
         <div class="group-head reveal">
@@ -2398,6 +2480,17 @@ def main() -> None:
     # 新册在前；同一年按标题排序。
     albums.sort(key=lambda a: (a.year or "", a.title), reverse=True)
 
+    global NAV_YEARS
+    nav_years = {
+        (a.rel.split("/")[1] if len(a.rel.split("/")) > 1 else (a.year or "其他"))
+        for a in albums
+        if a.rel == "数码" or a.rel.startswith("数码/")
+    }
+    empty_years = find_empty_year_dirs(source)
+    nav_years.update(empty_years)
+    if nav_years:
+        NAV_YEARS = tuple(sorted(nav_years, reverse=True))
+
     book_selected = select_book_photos(albums, book_config)
 
     new_files: set[str] = {
@@ -2405,7 +2498,7 @@ def main() -> None:
         "js/site-stats.js",
     }
     pages: dict[str, str] = {
-        "gallery.html": gallery_html(albums, depth),
+        "gallery.html": gallery_html(albums, depth, empty_years),
         "map.html": map_page_html(albums),
         "js/site-stats.js": site_stats_js(albums),
     }
@@ -2417,6 +2510,16 @@ def main() -> None:
         for photo in album.photos:
             for item in photo.outputs.values():
                 new_files.add(item["path"])
+
+    # 页面级注入 Watermark APP 的品牌图标库，供缩略图 <use> 引用
+    symbols_file = Path(__file__).resolve().parent.parent / "brand-symbols.html"
+    if symbols_file.exists():
+        symbols = symbols_file.read_text(encoding="utf-8")
+        for name, content in list(pages.items()):
+            if name.endswith(".html"):
+                m = re.search(r"<body[^>]*>", content)
+                if m:
+                    pages[name] = content[:m.end()] + "\n" + symbols + content[m.end():]
 
     if args.dry_run:
         print()

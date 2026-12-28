@@ -7684,3 +7684,222 @@ body.page-album:not(.is-editing) .lightbox-tools [data-delete-set] {
 .album-hero-side .album-facts--hero {
   align-self: stretch;
 }
+
+
+/* 灯箱原图窄白色相框：上下左右四边同宽 */
+.lightbox-viewport {
+  padding: 0;
+  border: 10px solid #ffffff;
+  background: #ffffff;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+@media (max-width: 720px) {
+  .lightbox-viewport {
+    border-width: 6px;
+  }
+}
+
+
+
+/* ===== 缩略图相纸：Watermark APP 风格（白底 + 等高底部对齐 + 左型号右参数） ===== */
+body.page-album .photo-grid,
+body.page-gallery .photo-grid {
+  --photo-side-space: 0px;
+  --photo-caption-space: 0px;
+}
+
+body.page-album .photo-grid .photo.wm-portrait,
+body.page-album .photo-grid .photo.wm-landscape,
+body.page-gallery .photo-grid .photo.wm-portrait,
+body.page-gallery .photo-grid .photo.wm-landscape {
+  padding: 0 !important;
+  box-shadow: none;
+  container-type: inline-size;
+}
+
+body.page-album .photo-grid .photo-link,
+body.page-gallery .photo-grid .photo-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+  overflow: hidden;
+}
+
+body.page-album .photo-grid .photo-link img,
+body.page-gallery .photo-grid .photo-link img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  transform: none !important;
+  transition: none;
+}
+
+/* 竖横图统一同比例白边：列宽按宽高比分配，使同排照片等高、底部齐平 */
+body.page-album .photo-grid .photo.wm-portrait .photo-link,
+body.page-album .photo-grid .photo.wm-landscape .photo-link,
+body.page-gallery .photo-grid .photo.wm-portrait .photo-link,
+body.page-gallery .photo-grid .photo.wm-landscape .photo-link {
+  padding: 1.45cqw 1.45cqw 0;
+}
+
+/* 固定高度水印行：左侧品牌图标 + 相机型号，右侧光圈/ISO/快门/焦距 */
+.wm-foot {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 1.45cqw;
+  color: #1a1a1a;
+  font-family: "Helvetica Neue", "PingFang SC", Arial, sans-serif;
+}
+
+.wm-left {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(2px, 0.35cqw, 5px);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.wm-exif {
+  display: block;
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+  color: #1a1a1a;
+  font-size: clamp(7px, 0.58vw, 10px);
+}
+
+.wm-badge {
+  display: block;
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.wm-badge--lumix {
+  height: 9.5px;
+}
+
+.wm-badge--olympus {
+  height: 11px;
+}
+
+.wm-badge--fujifilm {
+  height: 11px;
+}
+
+.photo.wm-portrait .wm-badge:not(.wm-badge--lumix),
+.photo.wm-landscape .wm-badge:not(.wm-badge--lumix) {
+  height: 13px;
+}
+
+.wm-line {
+  display: block;
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.01em;
+  color: #1a1a1a;
+  font-size: clamp(7px, 0.58vw, 10px);
+}
+
+/* 竖图列较窄：收紧图标与字号，保证左右两段都完整显示 */
+body.page-album .photo-grid .photo.wm-portrait .wm-badge--lumix,
+body.page-gallery .photo-grid .photo.wm-portrait .wm-badge--lumix {
+  height: 7px;
+}
+body.page-album .photo-grid .photo.wm-portrait .wm-badge--olympus,
+body.page-gallery .photo-grid .photo.wm-portrait .wm-badge--olympus {
+  height: 10px;
+}
+body.page-album .photo-grid .photo.wm-portrait .wm-badge--fujifilm,
+body.page-gallery .photo-grid .photo.wm-portrait .wm-badge--fujifilm {
+  height: 10px;
+}
+body.page-album .photo-grid .photo.wm-portrait .wm-badge:not(.wm-badge--lumix),
+body.page-gallery .photo-grid .photo.wm-portrait .wm-badge:not(.wm-badge--lumix) {
+  height: 10px;
+}
+body.page-album .photo-grid .photo.wm-portrait .wm-line,
+body.page-gallery .photo-grid .photo.wm-portrait .wm-line,
+body.page-album .photo-grid .photo.wm-portrait .wm-exif,
+body.page-gallery .photo-grid .photo.wm-portrait .wm-exif {
+  font-size: 7.5px;
+}
+
+/* 手机端两列等宽时让底部对齐 */
+@media (max-width: 720px) {
+  body.page-album .photo-grid,
+  body.page-gallery .photo-grid {
+    align-items: end;
+  }
+  .wm-foot {
+    height: 26px;
+  }
+  .wm-badge--lumix {
+    height: 7px;
+  }
+  .wm-line,
+  .wm-exif {
+    font-size: 7.5px;
+  }
+}
+
+/* 首页占位年份卡片：目录已建但还没有照片 */
+body.page-archive.page-gallery .archive-item.archive-item--empty {
+  background: #f7f7f4;
+  border: 1px solid rgba(29, 28, 24, 0.14);
+  padding: 10px;
+}
+
+body.page-archive.page-gallery .archive-item.archive-item--empty .archive-visual.archive-visual--empty {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  aspect-ratio: auto;
+  background: #ffffff;
+  border: 1px dashed rgba(29, 28, 24, 0.22);
+}
+
+body.page-archive.page-gallery .archive-item.archive-item--empty .archive-copy {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0.7rem 0.4rem 0.3rem;
+  color: #1d1c18;
+}
+
+body.page-archive.page-gallery .archive-item.archive-item--empty .archive-copy h2 {
+  color: #1d1c18;
+}
+
+body.page-archive.page-gallery .archive-item.archive-item--empty .archive-meta {
+  color: rgba(29, 28, 24, 0.55);
+}
+
+.archive-empty-mark {
+  font-family: var(--font-latin);
+  font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+  letter-spacing: 0.1em;
+  color: rgba(29, 28, 24, 0.26);
+}
+
+body.page-archive.page-gallery .archive-item.archive-item--empty:hover {
+  transform: none;
+}
