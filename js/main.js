@@ -234,6 +234,8 @@
       '    <button class="lightbox-zoom-btn" type="button" data-zoom="in" aria-label="放大">+</button>',
       '    <button class="lightbox-zoom-btn" type="button" data-zoom="native" aria-label="按原始像素查看">1:1</button>',
       '    <button class="lightbox-zoom-btn" type="button" data-zoom="reset" aria-label="适应屏幕">适应</button>',
+      '    <button class="lightbox-zoom-btn lightbox-rotate-btn" type="button" data-rotate-left aria-label="把这张照片向左旋转 90 度">左转</button>',
+      '    <button class="lightbox-zoom-btn lightbox-rotate-btn" type="button" data-rotate-right aria-label="把这张照片向右旋转 90 度">右转</button>',
       '    <button class="lightbox-zoom-btn lightbox-cover-btn" type="button" data-cover-set aria-label="把这张照片设为该册封面">设为封面</button>',
       '    <button class="lightbox-zoom-btn lightbox-book-btn" type="button" data-book-toggle aria-label="把这张照片加入画册" hidden>加入画册</button>',
       '    <button class="lightbox-zoom-btn lightbox-tag-btn" type="button" data-tag-set aria-label="给这张照片标注景点">标景点</button>',
@@ -284,6 +286,8 @@
     const zoomButtons = Array.prototype.slice.call(
       lightbox.querySelectorAll(".lightbox-zoom-btn[data-zoom]")
     );
+    const rotateLeftButton = lightbox.querySelector("[data-rotate-left]");
+    const rotateRightButton = lightbox.querySelector("[data-rotate-right]");
     const coverButton = lightbox.querySelector("[data-cover-set]");
     const deleteButton = lightbox.querySelector("[data-delete-set]");
     const tagButton = lightbox.querySelector("[data-tag-set]");
@@ -297,6 +301,8 @@
     let pendingDelete = null;
     let bookFiles = new Set();
     let bookBusy = false;
+    let rotateBusy = false;
+    let rotateReloadTimer = 0;
 
     function copyCommand(text) {
       try {
@@ -638,6 +644,50 @@
         })
         .then(function () { tagButton.disabled = false; });
     });
+
+    function rotateCurrent(direction) {
+      if (rotateBusy) return;
+      const link = photoLinks[currentIndex];
+      const file = link && link.getAttribute("data-photo-file");
+      if (!file) {
+        showHint("这张照片没有文件名信息，请刷新页面后重试。");
+        return;
+      }
+      const path = link.getAttribute("data-photo-path") || file;
+      const label = direction === "right" ? "右" : "左";
+      rotateBusy = true;
+      rotateLeftButton.disabled = true;
+      rotateRightButton.disabled = true;
+      showHint("正在向" + label + "旋转，请稍候…");
+      albumAction("batch", {
+        operation: "rotate",
+        direction: direction,
+        items: [{ file: file, path: path }]
+      })
+        .then(function () {
+          const original = link.getAttribute("href");
+          if (original) {
+            const sep = original.indexOf("?") >= 0 ? "&" : "?";
+            lightboxImg.src = original + sep + "v=" + Date.now();
+          }
+          showHint("已向" + label + "旋转，正在更新缩略图，稍后自动刷新…", 15000);
+          window.clearTimeout(rotateReloadTimer);
+          rotateReloadTimer = window.setTimeout(function () {
+            window.location.reload();
+          }, 9000);
+        })
+        .catch(function (error) {
+          showHint("旋转失败：" + (error && error.message ? error.message : "请检查盒子 API"));
+        })
+        .then(function () {
+          rotateBusy = false;
+          rotateLeftButton.disabled = false;
+          rotateRightButton.disabled = false;
+        });
+    }
+
+    rotateLeftButton.addEventListener("click", function () { rotateCurrent("left"); });
+    rotateRightButton.addEventListener("click", function () { rotateCurrent("right"); });
 
     deleteButton.addEventListener("click", function () {
       const link = photoLinks[currentIndex];
@@ -1169,7 +1219,7 @@
       if (event.key !== "Tab") return;
 
       const focusable = zoomButtons
-        .concat([coverButton, tagButton, deleteButton, closeButton, prevButton, nextButton])
+        .concat([rotateLeftButton, rotateRightButton, coverButton, tagButton, deleteButton, closeButton, prevButton, nextButton])
         .filter(function (button) {
           return !button.hidden && !button.disabled && button.offsetParent !== null;
         });

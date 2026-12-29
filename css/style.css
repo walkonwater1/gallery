@@ -7674,6 +7674,8 @@ body.page-album .album-end blockquote {
 body.page-album:not(.is-editing) .photo-select,
 body.page-album:not(.is-editing) [data-select-chapter],
 body.page-album:not(.is-editing) .batch-bar,
+body.page-album:not(.is-editing) .lightbox-tools [data-rotate-left],
+body.page-album:not(.is-editing) .lightbox-tools [data-rotate-right],
 body.page-album:not(.is-editing) .lightbox-tools [data-cover-set],
 body.page-album:not(.is-editing) .lightbox-tools [data-book-toggle],
 body.page-album:not(.is-editing) .lightbox-tools [data-tag-set],

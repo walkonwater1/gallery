@@ -34,7 +34,8 @@ import tag_photos  # noqa: E402
 
 HOST = "127.0.0.1"
 PORT = 8765
-UPDATE = "/root/lixin/digital_album/deploy.py"
+# 统一走 deploy/deploy.py：根目录旧版会丢掉动态年份导航、旧链接重定向与前端资源同步
+UPDATE = "/root/lixin/digital_album/deploy/deploy.py"
 CACHE = Path("/root/lixin/digital_album/.gallery-cache/manifest.json")
 LOCK = threading.Lock()
 ACTIONS = {"cover", "clear-cover", "hide", "show", "book-add", "book-remove", "delete", "tag", "batch"}
@@ -150,13 +151,20 @@ def rotate_photo(item: dict, direction: str) -> str:
         image.save(tmp, **save_kwargs)
     os.replace(tmp, photo)
 
+    # 让缩略图缓存失效：改写文件大小与修改时间即可触发重新生成，
+    # 不能整条删除，否则该照片的 AI 描述会一并丢失。
     if CACHE.is_file():
         try:
             doc = json.loads(CACHE.read_text(encoding="utf-8"))
             photos = doc.get("photos") or {}
-            photos.pop(str(photo), None)
-            doc["photos"] = photos
-            CACHE.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            entry = photos.get(str(photo))
+            if isinstance(entry, dict):
+                stat = photo.stat()
+                entry["mtime_ns"] = stat.st_mtime_ns
+                entry["size"] = stat.st_size
+                photos[str(photo)] = entry
+                doc["photos"] = photos
+                CACHE.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         except Exception:
             pass
     return f"已向{'右' if direction == 'right' else '左'}旋转 {photo.name}"

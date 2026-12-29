@@ -344,6 +344,11 @@ def read_exif(im: Image.Image) -> dict[str, Any]:
 
     make = as_text(pick(271))
     model = as_text(pick(272))
+    # 微信导出的手机原图可能清掉 Make/Model，小米私有标签 39424 仍保留机型。
+    private_model = as_text(pick(39424))
+    if not make and not model and private_model:
+        make = private_model.split()[0]
+        model = private_model
     make = re.sub(
         r"\s*(?:CORPORATION|CO\.?,?\s*LTD\.?|INC\.?|IMAGING)\s*$",
         "",
@@ -530,6 +535,18 @@ def process_photo(
         and cached.get("outputs")
         and all((output_root / item["path"]).exists() for item in cached["outputs"].values())
     ):
+        # 旧缓存里未识别到相机时补读一次 EXIF，只更新元数据不重做缩略图。
+        if not cached.get("camera") and not cached.get("camera_checked"):
+            try:
+                with open_image(image_path) as opened:
+                    refreshed = read_exif(opened)
+                for field in ("camera", "lens", "exposure", "aperture", "iso", "focal"):
+                    value = refreshed.get(field, "")
+                    if value:
+                        cached[field] = value
+            except Exception:
+                pass
+            cached["camera_checked"] = True
         photo = Photo(
             source=image_path,
             rel_source=str(image_path.relative_to(source)),
@@ -610,7 +627,7 @@ def process_photo(
                 aperture=metadata.get("aperture", ""),
                 iso=metadata.get("iso", ""),
                 focal=metadata.get("focal", ""),
-                ai_description=cached.get("ai_description", ""),
+                ai_description=(cached or {}).get("ai_description", ""),
                 outputs=outputs,
             )
             cache[cache_key] = {
@@ -632,6 +649,7 @@ def process_photo(
                 "outputs": photo.outputs,
                 "original_width": original_w,
                 "original_height": original_h,
+                "camera_checked": True,
             }
             return photo, False
     except Exception as exc:
@@ -1095,6 +1113,20 @@ def sizes_for(css_class: str) -> str:
     return "(max-width: 760px) 100vw, 900px"
 
 
+PHONE_CAMERA_HINTS = (
+    "xiaomi", "redmi", "poco", "iphone", "apple", "huawei", "honor",
+    "oppo", "vivo", "oneplus", "realme", "meizu", "samsung", "sm-",
+    "pixel", "nothing", "motorola", "moto", "nokia", "xperia", "zte",
+    "nubia", "iqoo",
+)
+
+
+def is_phone_camera(camera: str) -> bool:
+    """手机拍摄的照片通常自带系统水印，保留原图水印，不再叠加相纸水印。"""
+    s = (camera or "").lower()
+    return any(hint in s for hint in PHONE_CAMERA_HINTS)
+
+
 def wm_brand_key(camera: str) -> str | None:
     """与 Watermark APP 图标库一致的品牌识别；松下统一使用 LUMIX 图标。"""
     s = camera.lower()
@@ -1192,23 +1224,27 @@ def figure_html(photo: Photo, number: int, css_class: str = "photo", in_grid: bo
 
     # 网格缩略图：Watermark APP 相纸风格（左侧品牌图标 + 相机型号，右侧光圈/ISO/快门/焦距）
     if in_grid:
-        brand, camera, exif = wm_line_from(photo.caption)
-        left_parts = []
-        if brand:
-            badge_special = {
-                "lumix": ("wm-badge wm-badge--lumix", "0 0 60 13"),
-                "olympus": ("wm-badge wm-badge--olympus", "0 0 240 49"),
-                "fujifilm": ("wm-badge wm-badge--fujifilm", "0 0 180 32"),
-            }
-            badge_class, badge_box = badge_special.get(brand, ("wm-badge", "0 0 60 24"))
-            left_parts.append(
-                f'<svg class="{badge_class}" viewBox="{badge_box}" aria-hidden="true">'
-                f'<use href="#wm-brand-{brand}"></use></svg>'
-            )
-        left = f'<span class="wm-left">{"".join(left_parts)}</span>' if left_parts else ""
-        right_text = " ".join(p for p in (camera, exif) if p)
-        right = f'<span class="wm-exif">{e(right_text)}</span>' if right_text else ""
-        foot = f'<span class="wm-foot">{left}{right}</span>' if (left or right) else ""
+        if is_phone_camera(photo.camera):
+            # 手机原图自带水印：不再叠加品牌图标和参数，保留等高空底栏以维持网格对齐。
+            foot = '<span class="wm-foot wm-foot--blank" aria-hidden="true"></span>'
+        else:
+            brand, camera, exif = wm_line_from(photo.caption)
+            left_parts = []
+            if brand:
+                badge_special = {
+                    "lumix": ("wm-badge wm-badge--lumix", "0 0 60 13"),
+                    "olympus": ("wm-badge wm-badge--olympus", "0 0 240 49"),
+                    "fujifilm": ("wm-badge wm-badge--fujifilm", "0 0 180 32"),
+                }
+                badge_class, badge_box = badge_special.get(brand, ("wm-badge", "0 0 60 24"))
+                left_parts.append(
+                    f'<svg class="{badge_class}" viewBox="{badge_box}" aria-hidden="true">'
+                    f'<use href="#wm-brand-{brand}"></use></svg>'
+                )
+            left = f'<span class="wm-left">{"".join(left_parts)}</span>' if left_parts else ""
+            right_text = " ".join(p for p in (camera, exif) if p)
+            right = f'<span class="wm-exif">{e(right_text)}</span>' if right_text else ""
+            foot = f'<span class="wm-foot">{left}{right}</span>' if (left or right) else ""
         orient = "wm-portrait" if is_portrait(photo) else "wm-landscape"
         return f"""          <figure class="{e(css_class)} {orient}">
             <a class="photo-link" href="{e(original_href)}"
