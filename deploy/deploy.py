@@ -87,6 +87,27 @@ def foot_nav_html(years_list: tuple[str, ...] | None = None) -> str:
     )
 
 
+def copy_generated(src: Path, dest: Path) -> None:
+    """把生成图复制到站点目录。
+
+    生成图有 2.4G / 16584 个文件，全量 copytree 每次要一分多钟。
+    缩略图文件名带内容指纹（{digest}-{edge}.jpg），内容不变文件名就不变，
+    所以用 rsync 做增量复制：未变化的文件直接跳过，省掉绝大部分 IO。
+    rsync 不可用或失败时回退到 copytree，保证部署总能完成。
+    """
+    if shutil.which('rsync'):
+        result = subprocess.run(
+            ['rsync', '-a', '--delete', f'{src}/', f'{dest}/'],
+            capture_output=True, text=True,
+        )
+        if result.returncode == 0:
+            return
+        print('rsync 失败，回退到整体复制：' + (result.stderr or '').strip()[-200:])
+        if dest.exists():
+            shutil.rmtree(dest)
+    shutil.copytree(src, dest)
+
+
 def update(src: Path, max_albums: int | None) -> None:
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     main = f'album_{stamp}.html'
@@ -157,16 +178,12 @@ def update(src: Path, max_albums: int | None) -> None:
                 if item.is_file():
                     shutil.copy2(item, dst_dir / item.name)
 
-    # 3. 复制生成图：先复制到临时目录，再原子替换，避免中途失败留下残缺目录
+    # 3. 同步生成图到站点目录
+    #    直接就地增量同步：rsync 逐个文件用临时文件+改名，站点全程可用，
+    #    不会出现「先删旧目录再拷 2.4G」期间所有图片 404 的空窗。
     if (WORK / 'assets/generated').exists():
         dest = SITE / 'assets/generated'
-        tmp = SITE / '.assets-generated-next'
-        if tmp.exists():
-            shutil.rmtree(tmp)
-        shutil.copytree(WORK / 'assets/generated', tmp)
-        if dest.exists():
-            shutil.rmtree(dest)
-        tmp.rename(dest)
+        copy_generated(WORK / 'assets/generated', dest)
         for root, dirs, files in os.walk(dest):
             for name in dirs + files:
                 shutil.chown(os.path.join(root, name), 33, 33)
