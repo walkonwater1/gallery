@@ -21,6 +21,7 @@ import os
 import subprocess
 import sys
 import threading
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -151,17 +152,19 @@ def rotate_photo(item: dict, direction: str) -> str:
         image.save(tmp, **save_kwargs)
     os.replace(tmp, photo)
 
-    # 让缩略图缓存失效：改写文件大小与修改时间即可触发重新生成，
-    # 不能整条删除，否则该照片的 AI 描述会一并丢失。
+    # 让缩略图缓存失效：这里必须让 build_gallery 判定为「未命中」，
+    # 否则它会直接复用旧缩略图，页面看起来毫无变化。
+    # 命中条件里含 mtime_ns / size，旋转后文件已变，所以只要删掉
+    # mtime_ns 与 size（置 0 永不匹配）即可触发重新生成；
+    # ai_description 必须保留，否则这张照片的 AI 描述会一并丢失。
     if CACHE.is_file():
         try:
             doc = json.loads(CACHE.read_text(encoding="utf-8"))
             photos = doc.get("photos") or {}
             entry = photos.get(str(photo))
             if isinstance(entry, dict):
-                stat = photo.stat()
-                entry["mtime_ns"] = stat.st_mtime_ns
-                entry["size"] = stat.st_size
+                entry["mtime_ns"] = 0
+                entry["size"] = 0
                 photos[str(photo)] = entry
                 doc["photos"] = photos
                 CACHE.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
@@ -358,31 +361,82 @@ def update_cover_page(photo_name: str) -> None:
 
 def rebuild() -> None:
     result = subprocess.run(
-        [sys.executable, UPDATE], capture_output=True, text=True, timeout=300
+        [sys.executable, UPDATE], capture_output=True, text=True, timeout=900
     )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()[-400:]
         raise RuntimeError("重新生成失败：" + detail)
 
 
+# 重建状态：前端据此判断「缩略图是否真的更新好了」。
+#   idle    没有待处理的重建
+#   pending 已排队，等防抖计时器触发
+#   running 重建进程正在跑
+#   done    刚完成（带 finished_at，前端据此判断这一轮已经结束）
+BUILD_STATE = Path("/root/lixin/digital_album/.gallery-cache/build-state.json")
 _rebuild_timer: threading.Timer | None = None
+_build_seq = 0
 
 
-def rebuild_async() -> None:
-    """后台重建，5 秒防抖：连续操作合并为一次重建。"""
-    global _rebuild_timer
+def read_build_state() -> dict:
+    try:
+        data = json.loads(BUILD_STATE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_build_state(**fields) -> None:
+    state = read_build_state()
+    state.update(fields)
+    try:
+        BUILD_STATE.parent.mkdir(parents=True, exist_ok=True)
+        BUILD_STATE.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def rebuild_async() -> int:
+    """后台重建，5 秒防抖：连续操作合并为一次重建。
+
+    返回本次重建的 build_id，前端拿它去轮询 /api/status，
+    确认这一轮真的跑完（而不是看到上一次的 done）才刷新页面。
+    """
+    global _rebuild_timer, _build_seq
     if _rebuild_timer is not None:
         _rebuild_timer.cancel()
+    _build_seq += 1
+    build_id = _build_seq
+    write_build_state(
+        status="pending",
+        build_id=build_id,
+        started_at=datetime.now().isoformat(timespec="seconds"),
+        finished_at=None,
+        returncode=None,
+    )
+
     def run():
-        subprocess.Popen(
+        write_build_state(status="running", build_id=build_id)
+        proc = subprocess.Popen(
             [sys.executable, UPDATE],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
+        # 等重建真正结束再标记 done，前端据此刷新页面。
+        # deploy.py 内部用 flock 串行化，重叠的重建会排队等待。
+        proc.wait()
+        write_build_state(
+            status="done",
+            build_id=build_id,
+            finished_at=datetime.now().isoformat(timespec="seconds"),
+            returncode=proc.returncode,
+        )
+
     _rebuild_timer = threading.Timer(5.0, run)
     _rebuild_timer.daemon = True
     _rebuild_timer.start()
+    return build_id
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -401,7 +455,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/api/status":
-            self.send_json(200, {"ok": True, "building": LOCK.locked()})
+            state = read_build_state()
+            self.send_json(200, {
+                "ok": True,
+                "building": bool(LOCK.locked()) or state.get("status") in ("pending", "running"),
+                "status": state.get("status") or "idle",
+                "build_id": state.get("build_id"),
+                "started_at": state.get("started_at"),
+                "finished_at": state.get("finished_at"),
+                "returncode": state.get("returncode"),
+            })
         elif path == "/api/book":
             try:
                 self.send_json(200, book_state())
@@ -459,11 +522,18 @@ class Handler(BaseHTTPRequestHandler):
                     message = apply_action(action, payload)
                 if action == "cover":
                     update_cover_page(str(payload.get("file") or "").strip())
+                    build_id = None
                 elif action in ("delete", "tag", "batch"):
-                    rebuild_async()
+                    build_id = rebuild_async()
                 else:
                     rebuild()
-                self.send_json(200, {"ok": True, "message": message, "rebuilt": action not in ("delete", "cover", "tag", "batch")})
+                    build_id = None
+                self.send_json(200, {
+                    "ok": True,
+                    "message": message,
+                    "rebuilt": action not in ("delete", "cover", "tag", "batch"),
+                    "build_id": build_id,
+                })
             except SystemExit:
                 self.send_json(400, {"ok": False, "message": "找不到该册集或照片"})
             except Exception as exc:

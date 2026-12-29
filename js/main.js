@@ -302,7 +302,6 @@
     let bookFiles = new Set();
     let bookBusy = false;
     let rotateBusy = false;
-    let rotateReloadTimer = 0;
 
     function copyCommand(text) {
       try {
@@ -340,6 +339,43 @@
       coverHintTimer = window.setTimeout(function () {
         coverHint.hidden = true;
       }, duration || 12000);
+    }
+
+    // 整站重建要跑几分钟（4535 张照片重新生成 HTML + 拷贝资源）。
+    // 后台重建是异步的，接口返回时缩略图还没好，
+    // 所以必须轮询 /api/status 等这一轮 build_id 真正跑完再刷新页面。
+    const BUILD_WAIT_LIMIT = 15 * 60 * 1000;
+
+    function waitForRebuild(buildId, onDone) {
+      if (!buildId) {
+        onDone();
+        return;
+      }
+      const startedAt = Date.now();
+      function poll() {
+        if (Date.now() - startedAt > BUILD_WAIT_LIMIT) {
+          onDone();
+          return;
+        }
+        window.fetch("/api/status", { cache: "no-store" })
+          .then(function (response) { return response.json(); })
+          .then(function (data) {
+            if (!data || !data.ok) throw new Error("status failed");
+            if (data.build_id === buildId && data.status === "done") {
+              onDone();
+              return;
+            }
+            showHint(
+              "正在重新生成缩略图（整站重建约需 2-5 分钟），完成后页面自动刷新…",
+              20000
+            );
+            window.setTimeout(poll, 3000);
+          })
+          .catch(function () {
+            window.setTimeout(poll, 4000);
+          });
+      }
+      window.setTimeout(poll, 2500);
     }
 
     function albumAction(action, payload) {
@@ -664,17 +700,13 @@
         direction: direction,
         items: [{ file: file, path: path }]
       })
-        .then(function () {
-          const original = link.getAttribute("href");
-          if (original) {
-            const sep = original.indexOf("?") >= 0 ? "&" : "?";
-            lightboxImg.src = original + sep + "v=" + Date.now();
-          }
-          showHint("已向" + label + "旋转，正在更新缩略图，稍后自动刷新…", 15000);
-          window.clearTimeout(rotateReloadTimer);
-          rotateReloadTimer = window.setTimeout(function () {
+        .then(function (data) {
+          // 缩略图文件名带内容指纹，旋转后指纹变了，
+          // 所以旧链接指向的图不会自动变，必须等整站重建完再刷新。
+          showHint("已向" + label + "旋转，正在重新生成缩略图，请稍候…", 20000);
+          waitForRebuild(data && data.build_id, function () {
             window.location.reload();
-          }, 9000);
+          });
         })
         .catch(function (error) {
           showHint("旋转失败：" + (error && error.message ? error.message : "请检查盒子 API"));
@@ -1263,11 +1295,13 @@
         const label = direction === "right" ? "右" : "左";
         button.disabled = true;
         let done = 0;
+        let buildId = null;
         for (const item of items) {
           batchCount.textContent = "正在" + label + "转 " + (done + 1) + "/" + items.length + " 张";
           showHint("正在向" + label + "旋转：" + (done + 1) + "/" + items.length, 2500);
           try {
-            await albumAction("batch", { operation: "rotate", direction: direction, items: [item] });
+            const result = await albumAction("batch", { operation: "rotate", direction: direction, items: [item] });
+            if (result && result.build_id) buildId = result.build_id;
             done += 1;
           } catch (error) {
             showHint("旋转失败：" + (error && error.message ? error.message : "请检查盒子 API"));
@@ -1276,13 +1310,16 @@
         }
         const summary = "已" + label + "转 " + done + "/" + items.length + " 张";
         batchCount.textContent = summary;
-        showHint(summary + "，后台正在更新页面，稍后会自动刷新。", 8000);
         clearSelection();
         batchCount.textContent = summary;
         batchBar.hidden = false;
         window.setTimeout(updateBatchBar, 2500);
-        window.setTimeout(function () { window.location.reload(); }, 8000);
         button.disabled = false;
+        if (!done) return;
+        showHint(summary + "，正在重新生成缩略图，完成后页面自动刷新…", 20000);
+        waitForRebuild(buildId, function () {
+          window.location.reload();
+        });
       }
 
       batchBar.querySelector("[data-batch-rotate-left]").onclick = function () {

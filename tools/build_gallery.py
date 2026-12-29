@@ -516,14 +516,22 @@ def process_photo(
     max_edge: int,
     quality: int,
     force: bool,
+    processed: set[str] | None = None,
 ) -> tuple[Photo | None, bool]:
-    """返回 (Photo, 是否使用了缓存)。无法处理的图片返回 (None, False)。"""
+    """返回 (Photo, 是否使用了缓存)。无法处理的图片返回 (None, False)。
+
+    processed 收集本次真正处理过的照片路径：内容重复被去重跳过的照片
+    也要登记进来，否则它们的缓存条目会在收尾时被过滤掉，
+    下次重建又要把这些照片全部重新缩放编码一遍。
+    """
     try:
         stat = image_path.stat()
     except OSError:
         return None, False
 
     cache_key = str(image_path.resolve())
+    if processed is not None:
+        processed.add(cache_key)
     cached = cache.get(cache_key)
     if (
         not force
@@ -786,6 +794,7 @@ def build_chapter(
     extra_images: list[Path] | None = None,
     reuse_cache_slug: bool = False,
     is_tag: bool = False,
+    processed: set[str] | None = None,
 ) -> Chapter:
     if extra_images is not None:
         images = list(extra_images)
@@ -823,11 +832,13 @@ def build_chapter(
                 photo_output = photo_output_dir(output_root, photo_slug)
         photo, _ = process_photo(
             source, output_root, image_path, photo_output, photo_slug,
-            cache, options_key, max_edge, quality, force,
+            cache, options_key, max_edge, quality, force, processed,
         )
         if photo is None:
             continue
         if photo.digest in seen:
+            # 内容重复（同一张照片出现在多个册集里）：不重复展示，
+            # 但缓存条目要留着，否则下次重建又会把它当成新照片重算一遍缩略图。
             continue
         seen.add(photo.digest)
         configured = sidecar_caption(
@@ -863,6 +874,7 @@ def build_album(
     quality: int,
     force: bool,
     slug_registry: set[str],
+    processed: set[str] | None = None,
 ) -> Album | None:
     config = load_json(album_dir / "album.json")
     if config.get("hidden") is True:
@@ -906,6 +918,7 @@ def build_album(
             extra_images=images,
             reuse_cache_slug=is_film_album,
             is_tag=True,
+            processed=processed,
         )
         tag_chapters.append(chapter)
         tagged_digests.update(photo.digest for photo in chapter.photos)
@@ -919,6 +932,7 @@ def build_album(
                 cache, options_key, max_edge, quality, force,
                 extra_images=images,
                 reuse_cache_slug=True,
+                processed=processed,
             ))
     else:
         chapter_dirs = discover_chapter_dirs(album_dir)
@@ -933,6 +947,7 @@ def build_album(
                 "", "",
                 slug, config, location,
                 cache, options_key, max_edge, quality, force,
+                processed=processed,
             ))
 
         for chapter_dir in chapter_dirs:
@@ -958,6 +973,7 @@ def build_album(
                 str(quote), str(quote_cite),
                 slug, config, location,
                 cache, options_key, max_edge, quality, force,
+                processed=processed,
             ))
 
     # 已归入标签的照片不再出现在默认/原有章节里。
@@ -2490,12 +2506,15 @@ def main() -> None:
 
     albums: list[Album] = []
     slug_registry: set[str] = set()
+    # 记录本次真正处理过的照片（含因内容重复被去重跳过的），
+    # 收尾时据此保留缓存条目，避免下次重建重复缩放编码。
+    processed: set[str] = set()
     for root in roots:
         rel = root.relative_to(source)
         print(f"扫描：{rel}")
         album = build_album(
             source, output, root, depth, cache, options_key,
-            max_edge, quality, args.force, slug_registry,
+            max_edge, quality, args.force, slug_registry, processed,
         )
         if album:
             albums.append(album)
@@ -2578,6 +2597,9 @@ def main() -> None:
     cleanup_old(output, old_files, new_files)
 
     active_keys = {str(p.source.resolve()) for a in albums for p in a.photos}
+    # processed 覆盖了所有真正处理过的照片，
+    # active_keys 兜住那些因内容重复去重、没进 photos 列表的照片。
+    active_keys |= processed
     cache = {key: value for key, value in cache.items() if key in active_keys}
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
