@@ -2308,6 +2308,17 @@ ol {
   color: rgba(251, 248, 241, 0.6);
 }
 
+.lightbox-rotate-btn {
+  white-space: nowrap;
+}
+
+/* 旋转是缩放之后的同级操作，先与缩放区分隔，再整体与编辑类按钮分隔 */
+.lightbox-rotate-btn[data-rotate-left] {
+  margin-left: 6px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(251, 248, 241, 0.2);
+}
+
 .lightbox-cover-btn,
 .lightbox-book-btn,
 .lightbox-hide-btn {
