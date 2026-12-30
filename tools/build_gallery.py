@@ -62,7 +62,17 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = ROOT
 DEFAULT_CACHE = ROOT / ".gallery-cache" / "manifest.json"
 DEFAULT_MISSING_CAMERA = "Olympus OM1 50 1.8"
-FILM_CAMERA = "OM1 50mm 1.8"
+FILM_CAMERA = DEFAULT_MISSING_CAMERA
+# 胶片扫描仪/冲印设备会写进 EXIF 的 Model，不应作为拍摄相机显示
+SCANNER_CAMERA_HINTS = (
+    "sp-3000", "fuji photo film", "noritsu koki", "frontier",
+    "scanner", "canoscan", "coolscan", "plustek", "epson scan",
+)
+
+
+def is_scanner_camera(camera: str) -> bool:
+    s = (camera or "").lower()
+    return any(hint in s for hint in SCANNER_CAMERA_HINTS)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_photos  # noqa: E402
@@ -693,10 +703,12 @@ def build_photo_caption(photo: Photo, location: str, configured: str) -> str:
     parts = [photo.date_label]
     relative = Path(photo.rel_source)
     camera = photo.camera
-    # 胶片统一使用记录相机：OM1 50mm 1.8。
-    if len(relative.parts) >= 2 and relative.parts[0] == "胶片":
-        camera = FILM_CAMERA
-    if not camera:
+    # 胶片与扫描仪导入的照片统一使用默认相机：Olympus OM1 50 1.8。
+    if (
+        not camera
+        or is_scanner_camera(camera)
+        or (len(relative.parts) >= 2 and relative.parts[0] == "胶片")
+    ):
         camera = DEFAULT_MISSING_CAMERA
     if camera:
         parts.append(camera)
@@ -1195,6 +1207,20 @@ def wm_line_from(caption: str) -> tuple[str | None, str, str]:
     return brand, camera, exif
 
 
+def wm_badge_html(brand: str) -> str:
+    """与 Watermark APP 图标库一致的品牌图标 SVG。"""
+    badge_special = {
+        "lumix": ("wm-badge wm-badge--lumix", "0 0 60 13"),
+        "olympus": ("wm-badge wm-badge--olympus", "0 0 240 49"),
+        "fujifilm": ("wm-badge wm-badge--fujifilm", "0 0 180 32"),
+    }
+    badge_class, badge_box = badge_special.get(brand, ("wm-badge", "0 0 60 24"))
+    return (
+        f'<svg class="{badge_class}" viewBox="{badge_box}" aria-hidden="true">'
+        f'<use href="#wm-brand-{brand}"></use></svg>'
+    )
+
+
 def figure_html(photo: Photo, number: int, css_class: str = "photo", in_grid: bool = False) -> str:
     default = photo.default
     if photo.caption and photo.location:
@@ -1245,19 +1271,7 @@ def figure_html(photo: Photo, number: int, css_class: str = "photo", in_grid: bo
             foot = '<span class="wm-foot wm-foot--blank" aria-hidden="true"></span>'
         else:
             brand, camera, exif = wm_line_from(photo.caption)
-            left_parts = []
-            if brand:
-                badge_special = {
-                    "lumix": ("wm-badge wm-badge--lumix", "0 0 60 13"),
-                    "olympus": ("wm-badge wm-badge--olympus", "0 0 240 49"),
-                    "fujifilm": ("wm-badge wm-badge--fujifilm", "0 0 180 32"),
-                }
-                badge_class, badge_box = badge_special.get(brand, ("wm-badge", "0 0 60 24"))
-                left_parts.append(
-                    f'<svg class="{badge_class}" viewBox="{badge_box}" aria-hidden="true">'
-                    f'<use href="#wm-brand-{brand}"></use></svg>'
-                )
-            left = f'<span class="wm-left">{"".join(left_parts)}</span>' if left_parts else ""
+            left = f'<span class="wm-left">{wm_badge_html(brand)}</span>' if brand else ""
             right_text = " ".join(p for p in (camera, exif) if p)
             right = f'<span class="wm-exif">{e(right_text)}</span>' if right_text else ""
             foot = f'<span class="wm-foot">{left}{right}</span>' if (left or right) else ""
@@ -1275,8 +1289,18 @@ def figure_html(photo: Photo, number: int, css_class: str = "photo", in_grid: bo
             </a>
           </figure>"""
 
-    shown_cam = cam_text
-    shown_cam_html = f'<span class="cap-cam">{e(shown_cam)}</span>' if shown_cam else ""
+    # 宽幅/独行照片同样按 Watermark 相纸风格统一分割：品牌图标 + 相机型号 + EXIF
+    shown_cam_html = ""
+    if cam_text:
+        if is_phone_camera(photo.camera):
+            shown_cam_html = f'<span class="cap-cam">{e(cam_text)}</span>'
+        else:
+            brand, camera, exif = wm_line_from(cam_text)
+            badge = wm_badge_html(brand) if brand else ""
+            left = f'<span class="wm-left">{badge}</span>' if badge else ""
+            split_text = " ".join(p for p in (camera, exif) if p) or cam_text
+            line = f'<span class="wm-line">{e(split_text)}</span>'
+            shown_cam_html = f"{left}{line}"
     return f"""          <figure class="{e(css_class)}">
             <a class="photo-link" href="{e(original_href)}"
                data-caption="{e(photo.caption)}"{location_attr}
@@ -1642,6 +1666,10 @@ def map_data(albums: list[Album]) -> dict[str, Any]:
             if year:
                 years[year] = years.get(year, 0) + 1
             cam = (photo.camera or "").strip()
+            if is_scanner_camera(cam) or (
+                len(rel_parts) >= 2 and rel_parts[0] == "胶片"
+            ):
+                cam = DEFAULT_MISSING_CAMERA
             if cam:
                 cameras[cam] = cameras.get(cam, 0) + 1
             if not place:

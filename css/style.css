@@ -6806,6 +6806,34 @@ body.page-album .scroll-note {
   color: var(--muted);
 }
 
+/* 宽幅/独行照片统一相纸水印分割：品牌图标 + 相机型号/EXIF，与网格水印一致 */
+.photo figcaption .cap-left {
+  align-items: center;
+}
+
+.photo figcaption .wm-left {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(2px, 0.35cqw, 5px);
+}
+
+.photo figcaption .wm-badge {
+  display: block;
+  width: auto;
+  height: 11px;
+}
+
+.photo figcaption .wm-badge--lumix {
+  height: 10px;
+}
+
+.photo figcaption .wm-line {
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
 .photo figcaption .cap-loc {
   margin-left: 0;
 }

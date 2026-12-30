@@ -1020,9 +1020,13 @@
       applyZoom();
     });
 
+    let originalLoadToken = 0;
+
     function preload(index) {
       const link = photoLinks[(index + photoLinks.length) % photoLinks.length];
-      const source = link && link.getAttribute("href");
+      const thumb = link && link.querySelector("img");
+      // 只预热缩略图：原图体积大，提前并发预取会挤占当前照片的带宽
+      const source = thumb && (thumb.currentSrc || thumb.src);
       if (!source) return;
       const image = new Image();
       image.src = source;
@@ -1045,7 +1049,13 @@
       lightbox.classList.remove("is-ready");
       resetZoom();
       coverHint.hidden = true;
-      lightboxImg.src = link.getAttribute("href");
+
+      const originalSrc = link.getAttribute("href");
+      const thumbSrc = image ? (image.currentSrc || image.src) : "";
+      const token = ++originalLoadToken;
+
+      // 先显示已加载的缩略图，再后台静默升级到原图，避免等待原图时黑屏
+      lightboxImg.src = thumbSrc || originalSrc;
       lightboxImg.alt = image ? image.alt : text;
       caption.textContent = location ? text + " · " + location : text;
       counter.textContent = pad(index + 1) + " / " + pad(total);
@@ -1064,6 +1074,14 @@
           },
           { once: true }
         );
+      }
+
+      if (originalSrc && originalSrc !== thumbSrc) {
+        const loader = new Image();
+        loader.onload = function () {
+          if (token === originalLoadToken) lightboxImg.src = originalSrc;
+        };
+        loader.src = originalSrc;
       }
     }
 
