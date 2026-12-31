@@ -1746,14 +1746,15 @@ def map_page_html(albums: list[Album]) -> str:
         f'<button type="button" class="globe-year" data-year="{y}" aria-pressed="false">{y}</button>'
         for y in data["years"]
     )
+    top_camera = data["top_cameras"][0]["name"] if data["top_cameras"] else "—"
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#141310">
+  <meta name="theme-color" content="#061422">
   <title>足迹 · 水上行走</title>
-  <meta name="description" content="把走过的路装订成一颗星球。在 3D 地球上回看「水上行走」相册走过的城市与远方。">
+  <meta name="description" content="在中国地图上回看「水上行走」相册走过的城市与影像。">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <script>document.documentElement.classList.add("js");</script>
   <link rel="stylesheet" href="css/style.css">
@@ -1765,45 +1766,109 @@ def map_page_html(albums: list[Album]) -> str:
 {header_html("map.html")}
 
   <main id="globe-stage" class="globe-stage">
-    <canvas id="globe-canvas" aria-label="可旋转的 3D 地球，标注了拍摄地点"></canvas>
-    <div class="globe-heading">
-      <h1>足迹<small>Photo Globe</small></h1>
-      <p>把走过的路，装订成一颗星球</p>
-    </div>
-    <div class="globe-vignette" aria-hidden="true"></div>
-    <div class="globe-loading" id="globe-loading">正在点亮星球…</div>
-
-    <!-- 左侧：年份时间线 -->
-    <aside class="globe-timeline" aria-label="按年份筛选">
-      <span class="globe-timeline-label">时间线</span>
-      <div class="globe-years" id="globe-years">
-        <button type="button" class="globe-year is-active" data-year="all" aria-pressed="true">全部</button>
-        {year_filters}
+    <div class="globe-shell">
+      <!-- 页首标题 -->
+      <div class="globe-heading">
+        <h1>足迹<small>China Footprint</small></h1>
+        <p>把走过的路，标在中国地图上</p>
       </div>
-      <span class="globe-timeline-hint">拖动地球旋转 · 滚轮缩放 · 点击光点看照片</span>
-    </aside>
 
-    <!-- 右侧：统计 -->
-    <aside class="globe-stats" aria-label="足迹数据">
-      <div><strong>{data['total_places']}</strong><span>地点</span></div>
-      <div><strong>{data['total_photos']}</strong><span>影像</span></div>
-      <div><strong>{len(data['years'])}</strong><span>年份</span></div>
-    </aside>
+      <!-- 顶部指标卡 -->
+      <aside class="globe-stats" aria-label="足迹数据">
+        <div class="stat-card">
+          <span class="stat-icon" aria-hidden="true">◎</span>
+          <span class="stat-label">覆盖城市</span>
+          <div class="stat-value"><strong>{data['total_places']}</strong><span>座</span></div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon" aria-hidden="true">▣</span>
+          <span class="stat-label">影像记录</span>
+          <div class="stat-value"><strong>{data['total_photos']}</strong><span>张</span></div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon" aria-hidden="true">◷</span>
+          <span class="stat-label">记录年份</span>
+          <div class="stat-value"><strong>{len(data['years'])}</strong><span>年</span></div>
+        </div>
+        <div class="stat-card stat-card--camera">
+          <span class="stat-icon" aria-hidden="true">◉</span>
+          <span class="stat-label">主要相机</span>
+          <div class="stat-camera">{e(top_camera)}</div>
+        </div>
+      </aside>
 
-    <!-- 右下：悬浮控件 -->
-    <div class="globe-controls" aria-label="地图控制">
-      <button type="button" class="globe-ctrl" id="globe-zoom-in" title="放大" aria-label="放大">＋</button>
-      <button type="button" class="globe-ctrl" id="globe-zoom-out" title="缩小" aria-label="缩小">－</button>
-      <button type="button" class="globe-ctrl" id="globe-reset" title="重置视角" aria-label="重置视角">⟲</button>
-      <button type="button" class="globe-ctrl globe-ctrl-mode" id="globe-toggle" title="切换 2D 地图" aria-label="切换 2D 地图">2D</button>
-    </div>
+      <div class="globe-grid">
+        <!-- 左侧：年份时间线 -->
+        <aside class="globe-timeline" aria-label="按年份筛选">
+          <span class="globe-timeline-label">时间线</span>
+          <div class="globe-years" id="globe-years">
+            <button type="button" class="globe-year is-active" data-year="all" aria-pressed="true">全部</button>
+            {year_filters}
+          </div>
+          <span class="globe-timeline-hint">滚轮缩放 · 拖动平移 · 点击光点看照片</span>
+        </aside>
 
-    <!-- 2D 地图视图（切换显示） -->
-    <div class="globe-flat" id="globe-flat" hidden>
-      <svg class="globe-flat-map" id="globe-flat-map" viewBox="0 0 1000 820" role="img" aria-label="中国地图上的拍摄地点">
-        <path class="globe-flat-china" id="globe-flat-china" d=""></path>
-        <g id="globe-flat-points"></g>
-      </svg>
+        <!-- 中间：中国地图面板 -->
+        <section class="globe-map-panel" aria-label="中国足迹地图">
+          <div class="map-panel-head">
+            <span class="map-panel-title">中国拍摄地点分布</span>
+            <span class="map-panel-legend"><i class="legend-dot" aria-hidden="true"></i>拍摄城市</span>
+          </div>
+
+          <div class="globe-flat" id="globe-flat">
+            <svg class="globe-flat-map" id="globe-flat-map" viewBox="0 0 1000 820" role="img" aria-label="中国地图上的拍摄地点">
+              <g id="globe-flat-provinces"></g>
+              <path class="globe-flat-china" id="globe-flat-china" d=""></path>
+              <g id="globe-flat-points"></g>
+              <g id="globe-flat-callout"></g>
+            </svg>
+            <svg class="globe-inset" id="globe-inset" viewBox="550 650 270 490" aria-hidden="true">
+              <g id="globe-inset-provinces"></g>
+            </svg>
+          </div>
+
+          <!-- 选中城市信息卡 -->
+          <div class="globe-city-card" id="globe-city-card">
+            <div class="city-card-thumb" id="city-card-thumb" aria-hidden="true"></div>
+            <div class="city-card-body">
+              <div class="city-card-name" id="city-card-name">—</div>
+              <div class="city-card-meta" id="city-card-meta">点击地图光点查看城市</div>
+              <button type="button" class="city-card-btn" id="city-card-btn">查看此地照片 →</button>
+            </div>
+          </div>
+
+          <div class="globe-map-count" id="globe-map-count"></div>
+
+          <div class="globe-controls" aria-label="地图控制">
+            <button type="button" class="globe-ctrl" id="globe-zoom-in" title="放大" aria-label="放大">＋</button>
+            <button type="button" class="globe-ctrl" id="globe-zoom-out" title="缩小" aria-label="缩小">－</button>
+            <button type="button" class="globe-ctrl" id="globe-reset" title="重置视角" aria-label="重置视角">⟲</button>
+          </div>
+        </section>
+
+        <!-- 右侧：排行与概况 -->
+        <aside class="globe-side">
+          <section class="side-panel">
+            <h2 class="side-panel-title">城市影像排行</h2>
+            <div class="rank-list" id="globe-rank-list"></div>
+          </section>
+          <section class="side-panel side-panel--overview">
+            <h2 class="side-panel-title">足迹概况</h2>
+            <div class="overview-ring">
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle class="ring-bg" cx="50" cy="50" r="40"></circle>
+                <circle class="ring-fg" id="globe-ring-fg" cx="50" cy="50" r="40"></circle>
+              </svg>
+              <div class="ring-text"><strong id="globe-ring-value">—</strong><span>地点覆盖</span></div>
+            </div>
+            <ul class="overview-list">
+              <li><i class="ov-dot ov-dot--green" aria-hidden="true"></i>记录跨度 <strong id="globe-overview-span">—</strong></li>
+              <li><i class="ov-dot ov-dot--blue" aria-hidden="true"></i>最多照片 <strong id="globe-overview-top">—</strong></li>
+              <li><i class="ov-dot ov-dot--purple" aria-hidden="true"></i>主要相机 <strong id="globe-overview-camera">—</strong></li>
+            </ul>
+          </section>
+        </aside>
+      </div>
     </div>
 
     <!-- 地点画廊浮层 -->

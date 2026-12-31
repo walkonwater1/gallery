@@ -1,301 +1,80 @@
-/* 水上行走 — Photo Globe
- * 纯 Canvas 3D 地球（正交投影），零第三方依赖，可离线。
- * 交互：拖拽旋转、滚轮缩放、点击光点看照片画廊、年份筛选、2D 切换。
+/* 水上行走 — China Footprint
+ * 中国省份足迹地图：省份轮廓 / 青绿光点 / 年份筛选 / 城市排行 / 点击看照片。
+ * 零第三方依赖，可离线；地图范围锁定中国，不展示境外区域。
  */
 (function () {
   "use strict";
 
-  var data = window.MAP_DATA || { points: [], years: {}, total_photos: 0, total_places: 0 };
-  var canvas = document.getElementById("globe-canvas");
-  var ctx = canvas ? canvas.getContext("2d") : null;
-  var loading = document.getElementById("globe-loading");
-  var landData = null;
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var data = window.MAP_DATA || {
+    points: [], years: {}, total_photos: 0, total_places: 0, top_cameras: []
+  };
+  var LON0 = 73.0, LON1 = 135.5, LAT0 = 17.5, LAT1 = 54.5;
+  var BASE_W = 1000, BASE_H = 820;
 
-  var W = 0, H = 0, DPR = 1;
-  var lon = 104, lat = 32;        // 初始视角对准中国
-  var zoom = 1;
-  var dragging = false, moved = false;
-  var lastX = 0, lastY = 0;
-  var R = 0;                       // 地球半径（像素）
   var activeYear = "all";
-  var projectedPoints = [];        // 当前帧可见点，用于命中检测
-  var hoveredIndex = -1;           // 鼠标悬停的 3D 地点
-  var autoSpin = true;
-
-  function resize() {
-    if (!canvas) return;
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
-    W = canvas.clientWidth;
-    H = canvas.clientHeight;
-    canvas.width = W * DPR;
-    canvas.height = H * DPR;
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    R = Math.min(W, H) * 0.36 * zoom;
-  }
-
-  function loadLand() {
-    fetch("assets/globe-land.json")
-      .then(function (r) { return r.json(); })
-      .then(function (d) { landData = d.lines || []; })
-      .catch(function () { landData = []; });
-  }
-
-  // 经纬度 -> 球面单位向量。lon/lat 为度数，视角旋转也用同样的转换。
-  function toVec(lonDeg, latDeg) {
-    var la = latDeg * Math.PI / 180;
-    var lo = lonDeg * Math.PI / 180;
-    return {
-      x: Math.cos(la) * Math.sin(lo),
-      y: Math.sin(la),
-      z: Math.cos(la) * Math.cos(lo)
-    };
-  }
-
-  // 把球面点按当前视角旋转，返回投影后的屏幕坐标与可见性。
-  function project(v) {
-    // 先绕 Y 轴旋转视角经度：把点的经度减去视角中心经度
-    var c = Math.cos(lon * Math.PI / 180), s = Math.sin(lon * Math.PI / 180);
-    var x1 = v.x * c - v.z * s;
-    var z1 = v.x * s + v.z * c;
-    // 再绕 X 轴旋转视角纬度
-    var la = lat * Math.PI / 180, cl = Math.cos(la), sl = Math.sin(la);
-    var y2 = v.y * cl - z1 * sl;
-    var z2 = v.y * sl + z1 * cl;
-    // z2 > 0 表示朝向观察者
-    return {
-      x: W / 2 + x1 * R,
-      y: H / 2 - y2 * R,
-      z: z2,
-      vis: z2 > 0
-    };
-  }
-
-  function drawGlobe() {
-    if (!ctx) return;
-    ctx.clearRect(0, 0, W, H);
-
-    // 星球本体：径向渐变模拟球面光影
-    var cx = W / 2, cy = H / 2;
-    var g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.05, cx, cy, R);
-    g.addColorStop(0, "#2a2418");
-    g.addColorStop(0.55, "#191611");
-    g.addColorStop(1, "#0c0b09");
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.fillStyle = g;
-    ctx.fill();
-
-    // 大气光晕
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(198,170,124,0.32)";
-    ctx.lineWidth = 1.2;
-    ctx.shadowColor = "rgba(198,170,124,0.42)";
-    ctx.shadowBlur = 22;
-    ctx.stroke();
-    ctx.restore();
-
-    // 经纬网格
-    ctx.save();
-    ctx.strokeStyle = "rgba(198,170,124,0.10)";
-    ctx.lineWidth = 1;
-    drawGraticule();
-    ctx.restore();
-
-    // 大陆轮廓
-    if (landData) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(214,193,161,0.52)";
-      ctx.lineWidth = 1.1;
-      ctx.lineJoin = "round";
-      drawLand();
-      ctx.restore();
-    }
-
-    // 城市光点
-    drawPoints();
-
-    // 边缘暗化（球体 terminator）
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    var shade = ctx.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.1, cx, cy, R);
-    shade.addColorStop(0, "rgba(0,0,0,0)");
-    shade.addColorStop(0.7, "rgba(0,0,0,0.05)");
-    shade.addColorStop(1, "rgba(0,0,0,0.55)");
-    ctx.fillStyle = shade;
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawGraticule() {
-    // 纬线
-    for (var la = -60; la <= 60; la += 30) {
-      strokeParallel(la);
-    }
-    // 经线
-    for (var lo = -180; lo < 180; lo += 30) {
-      strokeMeridian(lo);
-    }
-  }
-
-  function strokeParallel(la) {
-    ctx.beginPath();
-    var started = false;
-    for (var lo = -180; lo <= 180; lo += 3) {
-      var p = project(toVec(lo, la));
-      if (p.vis) {
-        if (!started) { ctx.moveTo(p.x, p.y); started = true; }
-        else ctx.lineTo(p.x, p.y);
-      } else {
-        started = false;
-      }
-    }
-    ctx.stroke();
-  }
-
-  function strokeMeridian(lo) {
-    ctx.beginPath();
-    var started = false;
-    for (var la = -85; la <= 85; la += 3) {
-      var p = project(toVec(lo, la));
-      if (p.vis) {
-        if (!started) { ctx.moveTo(p.x, p.y); started = true; }
-        else ctx.lineTo(p.x, p.y);
-      } else {
-        started = false;
-      }
-    }
-    ctx.stroke();
-  }
-
-  function drawLand() {
-    for (var i = 0; i < landData.length; i++) {
-      var ring = landData[i];
-      ctx.beginPath();
-      var started = false;
-      for (var j = 0; j < ring.length; j++) {
-        var p = project(toVec(ring[j][0], ring[j][1]));
-        if (p.vis) {
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
-          else ctx.lineTo(p.x, p.y);
-        } else {
-          started = false;
-        }
-      }
-      ctx.stroke();
-    }
-  }
-
-  var LABEL_FONT = "12px 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', serif";
-
-  function drawPoints() {
-    projectedPoints = [];
-    var visible = [];
-    for (var i = 0; i < data.points.length; i++) {
-      var pt = data.points[i];
-      if (activeYear !== "all" && pt.years.indexOf(activeYear) === -1) continue;
-      var p = project(toVec(pt.lon, pt.lat));
-      if (!p.vis) continue;
-      visible.push({ pt: pt, p: p, idx: i });
-    }
-    // 按深度排序，远的先画
-    visible.sort(function (a, b) { return a.p.z - b.p.z; });
-    ctx.font = LABEL_FONT;
-    var hovered = null;
-    var labelDepth = zoom > 1.35 ? 0.15 : 0.45;
-    for (var k = 0; k < visible.length; k++) {
-      var item = visible[k];
-      var p = item.p, pt = item.pt, idx = item.idx;
-      var r = 3 + Math.sqrt(pt.count) * 0.6;
-      var depth = 0.45 + p.z * 0.55;
-      // 光晕
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(198,170,124," + (0.08 * depth) + ")";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 1.9, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(198,170,124," + (0.20 * depth) + ")";
-      ctx.fill();
-      // 点
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(241,236,223," + (0.72 + p.z * 0.28) + ")";
-      ctx.shadowColor = "rgba(198,170,124,0.85)";
-      ctx.shadowBlur = 10;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      // 名称（正面且放大后露出更多）
-      var labelVisible = p.z > labelDepth;
-      var labelW = 0;
-      if (labelVisible) {
-        labelW = ctx.measureText(pt.name).width;
-        ctx.fillStyle = "rgba(241,236,223," + (0.55 + p.z * 0.4) + ")";
-        ctx.fillText(pt.name, p.x + r + 5, p.y + 4);
-      }
-      projectedPoints.push({
-        x: p.x, y: p.y, z: p.z, r: r,
-        labelW: labelW, labelVisible: labelVisible, index: idx
-      });
-      if (idx === hoveredIndex) {
-        hovered = { p: p, r: r, pt: pt, labelW: labelW, labelVisible: labelVisible };
-      }
-    }
-    // 悬停高亮：圆环 + 地名
-    if (hovered) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(hovered.p.x, hovered.p.y, hovered.r + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(221,201,165,0.95)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.font = LABEL_FONT;
-      ctx.fillStyle = "rgba(238,221,192,0.98)";
-      ctx.fillText(hovered.pt.name, hovered.p.x + hovered.r + 5, hovered.p.y + 4);
-      ctx.restore();
-    }
-  }
-
-  // 命中检测：同时支持光点和地名文字，取最近/最靠前的城市
-  function findPoint3D(mx, my) {
-    var bestIndex = -1, bestScore = 1e9, bestZ = -2;
-    for (var i = 0; i < projectedPoints.length; i++) {
-      var p = projectedPoints[i];
-      var d = Math.hypot(mx - p.x, my - p.y);
-      var score = 1e9;
-      if (d <= 30) score = d;
-      if (p.labelW && mx >= p.x - 12 && mx <= p.x + p.r + 14 + p.labelW && my >= p.y - 14 && my <= p.y + 10) {
-        score = Math.min(score, 1 + Math.abs(my - p.y) * 0.01);
-      }
-      if (score < 1e8 && (score < bestScore - 0.01 || (Math.abs(score - bestScore) <= 0.01 && p.z > bestZ))) {
-        bestScore = score;
-        bestZ = p.z;
-        bestIndex = p.index;
-      }
-    }
-    return bestIndex;
-  }
-
-  function tick() {
-    if (autoSpin && !dragging) {
-      lon += 0.06;
-      if (lon > 180) lon -= 360;
-    }
-    drawGlobe();
-    requestAnimationFrame(tick);
-  }
-
-  // ---------- 2D 地图 ----------
-  var flatMode = false;
   var flatPoints = [];
-  var flatView = { x: 0, y: 0, w: 1000, h: 820 };
+  var visiblePoints = [];
+  var selectedName = null;
+  var hoveredIndex = -1;
+  var flatView = { x: 0, y: 0, w: BASE_W, h: BASE_H };
   var flatDragging = false, flatMoved = false, flatLastX = 0, flatLastY = 0;
-  var flatHover = -1;
 
+  function el(tag, attrs) {
+    var node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        node.setAttribute(k, String(attrs[k]));
+      });
+    }
+    return node;
+  }
+
+  function project(lon, lat) {
+    return {
+      x: (lon - LON0) / (LON1 - LON0) * BASE_W,
+      y: (LAT1 - lat) / (LAT1 - LAT0) * BASE_H
+    };
+  }
+
+  function getSvg() { return document.getElementById("globe-flat-map"); }
+  function getLayer(id) { return document.getElementById(id); }
+  function clearNode(node) {
+    if (!node) return;
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  /* ---------- 省份轮廓 ---------- */
+  function loadProvinces() {
+    var group = getLayer("globe-flat-provinces");
+    var inset = getLayer("globe-inset-provinces");
+    fetch("assets/china-provinces.json")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!group || !Array.isArray(d.provinces)) return;
+        d.provinces.forEach(function (p) {
+          if (!p.path) return;
+          var path = el("path", { "class": "globe-flat-province", d: p.path });
+          if (p.name) path.setAttribute("data-name", p.name);
+          group.appendChild(path);
+          // 海南省与南海诸岛放入右下角小图
+          if (!p.name || p.name === "海南省") {
+            if (inset) inset.appendChild(path.cloneNode(true));
+          }
+        });
+      })
+      .catch(function () {});
+
+    var china = getLayer("globe-flat-china");
+    fetch("assets/china-path.json")
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (china) china.setAttribute("d", d.path || ""); })
+      .catch(function () {});
+  }
+
+  /* ---------- 视图缩放与平移 ---------- */
   function applyFlatView() {
-    var svg = document.getElementById("globe-flat-map");
+    var svg = getSvg();
     if (!svg) return;
     svg.setAttribute(
       "viewBox",
@@ -305,19 +84,29 @@
   }
 
   function clampFlatView() {
-    flatView.w = Math.max(120, Math.min(1000, flatView.w));
-    flatView.h = flatView.w * 820 / 1000;
-    flatView.x = Math.max(0, Math.min(1000 - flatView.w, flatView.x));
-    flatView.y = Math.max(0, Math.min(820 - flatView.h, flatView.y));
+    flatView.w = Math.max(160, Math.min(BASE_W, flatView.w));
+    flatView.h = flatView.w * BASE_H / BASE_W;
+    flatView.x = Math.max(0, Math.min(BASE_W - flatView.w, flatView.x));
+    flatView.y = Math.max(0, Math.min(BASE_H - flatView.h, flatView.y));
   }
 
   function resetFlatView() {
-    flatView = { x: 0, y: 0, w: 1000, h: 820 };
+    flatView = { x: 0, y: 0, w: BASE_W, h: BASE_H };
+    applyFlatView();
+  }
+
+  function focusPoint(x, y) {
+    var targetW = 520;
+    flatView.w = targetW;
+    flatView.h = targetW * BASE_H / BASE_W;
+    flatView.x = x - flatView.w / 2;
+    flatView.y = y - flatView.h / 2;
+    clampFlatView();
     applyFlatView();
   }
 
   function clientToFlat(clientX, clientY) {
-    var svg = document.getElementById("globe-flat-map");
+    var svg = getSvg();
     var pt = svg.createSVGPoint();
     pt.x = clientX;
     pt.y = clientY;
@@ -325,7 +114,7 @@
   }
 
   function zoomFlatAt(factor, clientX, clientY) {
-    var svg = document.getElementById("globe-flat-map");
+    var svg = getSvg();
     if (!svg) return;
     var rect = svg.getBoundingClientRect();
     if (clientX == null) {
@@ -333,39 +122,208 @@
       clientY = rect.top + rect.height / 2;
     }
     var p = clientToFlat(clientX, clientY);
-    var nw = Math.max(120, Math.min(1000, flatView.w * factor));
+    var nw = Math.max(160, Math.min(BASE_W, flatView.w * factor));
     var scale = nw / flatView.w;
-    var nh = flatView.h * scale;
     flatView.x = p.x - (p.x - flatView.x) * scale;
     flatView.y = p.y - (p.y - flatView.y) * scale;
     flatView.w = nw;
-    flatView.h = nh;
+    flatView.h = flatView.h * scale;
     clampFlatView();
     applyFlatView();
   }
 
+  /* ---------- 光点与标签 ---------- */
+  function renderCallout(f) {
+    var box = getLayer("globe-flat-callout");
+    if (!box) return;
+    clearNode(box);
+    if (!f) return;
+    var label = f.pt.name + " · " + f.pt.count + " 张";
+    var tw = Math.max(76, label.length * 12 + 20);
+    var toLeft = f.x > 640;
+    var bx = toLeft ? f.x - 28 - tw : f.x + 28;
+    var by = f.y - 14;
+    var g = el("g", { "class": "globe-flat-callout" });
+    g.appendChild(el("path", {
+      "class": "callout-line",
+      d: "M" + f.x.toFixed(1) + "," + f.y.toFixed(1) +
+         " L" + (toLeft ? bx + tw : bx).toFixed(1) + "," + (by + 13).toFixed(1)
+    }));
+    g.appendChild(el("rect", {
+      "class": "callout-box",
+      x: bx.toFixed(1), y: by.toFixed(1), width: tw.toFixed(1), height: 26, rx: 4
+    }));
+    var text = el("text", {
+      "class": "callout-text",
+      x: (bx + tw / 2).toFixed(1), y: (by + 17).toFixed(1),
+      "text-anchor": "middle"
+    });
+    text.textContent = label;
+    g.appendChild(text);
+    box.appendChild(g);
+  }
+
+  function setSelected(name) {
+    selectedName = name;
+    var found = null;
+    for (var i = 0; i < flatPoints.length; i++) {
+      var f = flatPoints[i];
+      var on = f.pt.name === name;
+      f.g.classList.toggle("is-selected", on);
+      if (on) found = f;
+    }
+    renderCallout(found);
+    updateCityCard(found);
+    renderRankActive();
+  }
+
+  function updateCityCard(f) {
+    var nameEl = document.getElementById("city-card-name");
+    var metaEl = document.getElementById("city-card-meta");
+    var thumbEl = document.getElementById("city-card-thumb");
+    if (!nameEl || !metaEl || !thumbEl) return;
+    if (!f) {
+      nameEl.textContent = "—";
+      metaEl.textContent = "当前筛选下暂无地点";
+      thumbEl.style.backgroundImage = "";
+      return;
+    }
+    var pt = f.pt;
+    nameEl.textContent = pt.name;
+    metaEl.textContent = (pt.span ? pt.span + " · " : "") + pt.count + " 张照片";
+    thumbEl.style.backgroundImage = pt.cover
+      ? 'url("' + String(pt.cover).replace(/"/g, "%22") + '")'
+      : "";
+  }
+
+  function renderPoints() {
+    var layer = getLayer("globe-flat-points");
+    if (!layer) return;
+    clearNode(layer);
+    flatPoints = [];
+    visiblePoints = data.points.filter(function (pt) {
+      return activeYear === "all" || pt.years.indexOf(activeYear) !== -1;
+    });
+
+    visiblePoints.forEach(function (pt) {
+      var pos = project(pt.lon, pt.lat);
+      var x = pos.x, y = pos.y;
+      var r = 3.2 + Math.sqrt(pt.count) * 0.55;
+      var g = el("g", {
+        "class": "globe-flat-point",
+        "transform": "translate(" + x.toFixed(1) + "," + y.toFixed(1) + ")",
+        "data-name": pt.name
+      });
+      g.appendChild(el("circle", { "class": "globe-flat-halo", r: (r * 2.7).toFixed(1) }));
+      g.appendChild(el("circle", { "class": "globe-flat-pulse", r: (r * 1.8).toFixed(1) }));
+      g.appendChild(el("circle", { "class": "globe-flat-ring", r: (r + 3.5).toFixed(1) }));
+      g.appendChild(el("circle", { "class": "globe-flat-dot", r: r.toFixed(1) }));
+      g.appendChild(el("circle", { "class": "globe-flat-core", r: Math.max(1.4, r * 0.32).toFixed(1) }));
+      g.appendChild(el("circle", { "class": "globe-flat-hit", r: Math.max(r + 10, 18).toFixed(1) }));
+      layer.appendChild(g);
+      flatPoints.push({ x: x, y: y, r: r, pt: pt, g: g });
+    });
+
+    var keep = selectedName && visiblePoints.some(function (p) { return p.name === selectedName; });
+    setSelected(keep ? selectedName : (visiblePoints[0] ? visiblePoints[0].name : null));
+    renderRanking();
+    renderOverview();
+    var countEl = document.getElementById("globe-map-count");
+    if (countEl) countEl.textContent = visiblePoints.length + " / " + data.points.length;
+  }
+
+  /* ---------- 右侧排行与概况 ---------- */
+  function renderRankActive() {
+    var items = document.querySelectorAll("#globe-rank-list .rank-item");
+    Array.prototype.forEach.call(items, function (item) {
+      item.classList.toggle("is-active", item.getAttribute("data-name") === selectedName);
+    });
+  }
+
+  function renderRanking() {
+    var list = document.getElementById("globe-rank-list");
+    if (!list) return;
+    clearNode(list);
+    var top = visiblePoints.slice(0, 6);
+    var max = top.length ? top[0].count : 1;
+    top.forEach(function (pt, i) {
+      var item = document.createElement("div");
+      item.className = "rank-item";
+      item.setAttribute("data-name", pt.name);
+      item.setAttribute("role", "button");
+      item.setAttribute("tabindex", "0");
+      var no = document.createElement("span");
+      no.className = "rank-no";
+      no.textContent = String(i + 1).padStart(2, "0");
+      var name = document.createElement("span");
+      name.className = "rank-name";
+      name.textContent = pt.name;
+      var count = document.createElement("span");
+      count.className = "rank-count";
+      count.textContent = pt.count + " 张";
+      var bar = document.createElement("span");
+      bar.className = "rank-bar";
+      var fill = document.createElement("i");
+      fill.style.width = (pt.count / max * 100).toFixed(1) + "%";
+      bar.appendChild(fill);
+      item.appendChild(no);
+      item.appendChild(name);
+      item.appendChild(count);
+      item.appendChild(bar);
+      item.addEventListener("click", function () {
+        var f = flatPoints.filter(function (v) { return v.pt.name === pt.name; })[0];
+        if (f) {
+          setSelected(pt.name);
+          focusPoint(f.x, f.y);
+        }
+      });
+      item.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); item.click(); }
+      });
+      list.appendChild(item);
+    });
+    renderRankActive();
+  }
+
+  function renderOverview() {
+    var years = Object.keys(data.years || {}).sort();
+    var spanEl = document.getElementById("globe-overview-span");
+    var topEl = document.getElementById("globe-overview-top");
+    var camEl = document.getElementById("globe-overview-camera");
+    var ringEl = document.getElementById("globe-ring-fg");
+    var valEl = document.getElementById("globe-ring-value");
+    if (spanEl) spanEl.textContent = years.length ? years[0] + "–" + years[years.length - 1] : "—";
+    if (topEl) topEl.textContent = visiblePoints.length
+      ? visiblePoints[0].name + " " + visiblePoints[0].count + " 张" : "—";
+    if (camEl) camEl.textContent = data.top_cameras && data.top_cameras.length
+      ? data.top_cameras[0].name : "—";
+    var ratio = data.points.length ? visiblePoints.length / data.points.length : 0;
+    if (valEl) valEl.textContent = Math.round(ratio * 100) + "%";
+    if (ringEl) {
+      var circ = 2 * Math.PI * 40;
+      ringEl.style.strokeDasharray = circ.toFixed(1);
+      ringEl.style.strokeDashoffset = (circ * (1 - ratio)).toFixed(1);
+    }
+  }
+
+  /* ---------- 命中与悬停 ---------- */
   function findFlatPoint(clientX, clientY) {
-    var svg = document.getElementById("globe-flat-map");
+    var svg = getSvg();
     if (!svg) return -1;
     var p = clientToFlat(clientX, clientY);
     var ctm = svg.getScreenCTM();
     var scale = ctm && ctm.a ? ctm.a : 1;
-    var tol = Math.max(12, 22 / scale);
+    var tol = Math.max(10, 18 / scale);
     var best = -1, bestScore = 1e9, bestCount = -1;
     for (var i = 0; i < flatPoints.length; i++) {
       var f = flatPoints[i];
-      var pt = f.pt;
-      if (activeYear !== "all" && pt.years.indexOf(activeYear) === -1) continue;
       var d = Math.hypot(p.x - f.x, p.y - f.y);
-      var score = 1e9;
-      if (d <= f.r + tol) score = d;
-      var tw = pt.name.length * 15 + 10;
-      if (p.x >= f.x - 8 && p.x <= f.x + f.r + 12 + tw && p.y >= f.y - 15 && p.y <= f.y + 10) {
-        score = Math.min(score, 0.5 + Math.abs(p.y - f.y) * 0.01);
-      }
-      if (score < 1e8 && (score < bestScore - 0.01 || (Math.abs(score - bestScore) <= 0.01 && pt.count > bestCount))) {
-        bestScore = score;
-        bestCount = pt.count;
+      if (d <= f.r + tol && d < bestScore) {
+        bestScore = d;
+        bestCount = f.pt.count;
+        best = i;
+      } else if (d <= f.r + tol && d === bestScore && f.pt.count > bestCount) {
+        bestCount = f.pt.count;
         best = i;
       }
     }
@@ -373,122 +331,25 @@
   }
 
   function setFlatHover(idx) {
-    if (flatHover === idx) return;
-    if (flatHover >= 0 && flatPoints[flatHover] && flatPoints[flatHover].g) {
-      flatPoints[flatHover].g.classList.remove("is-hover");
+    if (hoveredIndex === idx) return;
+    if (hoveredIndex >= 0 && flatPoints[hoveredIndex]) {
+      flatPoints[hoveredIndex].g.classList.remove("is-hover");
     }
-    flatHover = idx;
-    if (idx >= 0 && flatPoints[idx] && flatPoints[idx].g) {
-      flatPoints[idx].g.classList.add("is-hover");
-    }
-    var svg = document.getElementById("globe-flat-map");
-    if (svg) svg.style.cursor = idx >= 0 ? "pointer" : (flatView.w < 999 ? "grab" : "default");
+    hoveredIndex = idx;
+    if (idx >= 0 && flatPoints[idx]) flatPoints[idx].g.classList.add("is-hover");
+    var svg = getSvg();
+    if (svg) svg.style.cursor = idx >= 0 ? "pointer" : (flatView.w < BASE_W - 1 ? "grab" : "default");
   }
 
-  function updateFlatFilter() {
-    for (var i = 0; i < flatPoints.length; i++) {
-      var f = flatPoints[i];
-      var show = activeYear === "all" || f.pt.years.indexOf(activeYear) !== -1;
-      if (f.g) f.g.style.display = show ? "" : "none";
-    }
-    if (flatHover >= 0) setFlatHover(-1);
-  }
-
-  function initFlat() {
-    var svg = document.getElementById("globe-flat-map");
-    if (!svg) return;
-    var chinaPath = document.getElementById("globe-flat-china");
-    var layer = document.getElementById("globe-flat-points");
-    fetch("assets/china-path.json")
-      .then(function (r) { return r.json(); })
-      .then(function (d) { if (chinaPath) chinaPath.setAttribute("d", d.path || ""); })
-      .catch(function () {});
-    var LON0 = 73.0, LON1 = 135.5, LAT0 = 17.5, LAT1 = 54.5;
-    flatPoints = [];
-    data.points.forEach(function (pt) {
-      var x = (pt.lon - LON0) / (LON1 - LON0) * 1000;
-      var y = (LAT1 - pt.lat) / (LAT1 - LAT0) * 820;
-      var r = 4 + Math.sqrt(pt.count) * 0.9;
-      var g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      g.setAttribute("class", "globe-flat-point");
-      g.setAttribute("transform", "translate(" + x.toFixed(1) + "," + y.toFixed(1) + ")");
-      // 透明大热区：小城市也容易点中
-      var hit = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      hit.setAttribute("class", "globe-flat-hit");
-      hit.setAttribute("r", Math.max(r + 8, 16).toFixed(1));
-      var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      c.setAttribute("class", "globe-flat-dot");
-      c.setAttribute("r", r.toFixed(1));
-      var t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      t.setAttribute("x", (r + 5).toFixed(1));
-      t.setAttribute("y", "4");
-      t.textContent = pt.name;
-      g.appendChild(hit);
-      g.appendChild(c);
-      g.appendChild(t);
-      layer.appendChild(g);
-      flatPoints.push({ x: x, y: y, r: r, pt: pt, g: g });
-    });
-    applyFlatView();
-    updateFlatFilter();
-
-    svg.addEventListener("pointerdown", function (e) {
-      if (e.button !== undefined && e.button !== 0) return;
-      flatDragging = true;
-      flatMoved = false;
-      flatLastX = e.clientX;
-      flatLastY = e.clientY;
-      try { svg.setPointerCapture(e.pointerId); } catch (err) {}
-    });
-    svg.addEventListener("pointermove", function (e) {
-      if (flatDragging) {
-        var dx = e.clientX - flatLastX, dy = e.clientY - flatLastY;
-        if (Math.abs(dx) + Math.abs(dy) > 2) flatMoved = true;
-        if (flatMoved && flatView.w < 1000) {
-          var ctm = svg.getScreenCTM();
-          var sx = ctm && ctm.a ? ctm.a : 1;
-          var sy = ctm && ctm.d ? ctm.d : 1;
-          flatView.x -= dx / sx;
-          flatView.y -= dy / sy;
-          clampFlatView();
-          applyFlatView();
-          setFlatHover(-1);
-        }
-        flatLastX = e.clientX;
-        flatLastY = e.clientY;
-        return;
-      }
-      setFlatHover(findFlatPoint(e.clientX, e.clientY));
-    });
-    svg.addEventListener("pointerup", function (e) {
-      if (!flatDragging) return;
-      flatDragging = false;
-      if (!flatMoved) {
-        var idx = findFlatPoint(e.clientX, e.clientY);
-        if (idx >= 0) openGallery(flatPoints[idx].pt);
-      }
-    });
-    svg.addEventListener("pointercancel", function () { flatDragging = false; });
-    svg.addEventListener("pointerleave", function () {
-      if (!flatDragging) setFlatHover(-1);
-    });
-    svg.addEventListener("wheel", function (e) {
-      if (!flatMode) return;
-      e.preventDefault();
-      zoomFlatAt(e.deltaY > 0 ? 1.18 : 0.85, e.clientX, e.clientY);
-      setFlatHover(findFlatPoint(e.clientX, e.clientY));
-    }, { passive: false });
-  }
-
-  // ---------- 画廊 ----------
+  /* ---------- 画廊 ---------- */
   function openGallery(pt) {
     var box = document.getElementById("globe-gallery");
-    if (!box) return;
+    if (!box || !pt) return;
     document.getElementById("globe-gallery-name").textContent = pt.name;
     document.getElementById("globe-gallery-span").textContent = pt.span || "年份未记录";
     document.getElementById("globe-gallery-count").textContent = "共 " + pt.count + " 张照片 · 以下为精选";
     var track = document.getElementById("globe-gallery-track");
-    track.innerHTML = "";
+    clearNode(track);
     var photos = pt.photos || [];
     if (!photos.length) {
       var p = document.createElement("p");
@@ -524,80 +385,82 @@
     if (box) box.hidden = true;
   }
 
-  // ---------- 交互 ----------
+  /* ---------- 交互绑定 ---------- */
   function bind() {
-    if (canvas) {
-      canvas.addEventListener("pointerdown", function (e) {
-        dragging = true; moved = false;
-        lastX = e.clientX; lastY = e.clientY;
-        autoSpin = false;
-        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    var svg = getSvg();
+    if (svg) {
+      svg.addEventListener("pointerdown", function (e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        flatDragging = true;
+        flatMoved = false;
+        flatLastX = e.clientX;
+        flatLastY = e.clientY;
+        try { svg.setPointerCapture(e.pointerId); } catch (err) {}
       });
-      canvas.addEventListener("pointermove", function (e) {
-        if (!dragging) {
-          var rect = canvas.getBoundingClientRect();
-          hoveredIndex = findPoint3D(e.clientX - rect.left, e.clientY - rect.top);
-          canvas.style.cursor = hoveredIndex >= 0 ? "pointer" : "grab";
+      svg.addEventListener("pointermove", function (e) {
+        if (flatDragging) {
+          var dx = e.clientX - flatLastX, dy = e.clientY - flatLastY;
+          if (Math.abs(dx) + Math.abs(dy) > 2) flatMoved = true;
+          if (flatMoved && flatView.w < BASE_W - 1) {
+            var ctm = svg.getScreenCTM();
+            var sx = ctm && ctm.a ? ctm.a : 1;
+            var sy = ctm && ctm.d ? ctm.d : 1;
+            flatView.x -= dx / sx;
+            flatView.y -= dy / sy;
+            clampFlatView();
+            applyFlatView();
+            setFlatHover(-1);
+          }
+          flatLastX = e.clientX;
+          flatLastY = e.clientY;
           return;
         }
-        var dx = e.clientX - lastX, dy = e.clientY - lastY;
-        if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-        lon -= dx * 0.35;
-        lat += dy * 0.25;
-        lat = Math.max(-80, Math.min(80, lat));
-        lastX = e.clientX; lastY = e.clientY;
+        setFlatHover(findFlatPoint(e.clientX, e.clientY));
       });
-      canvas.addEventListener("pointerup", function (e) {
-        dragging = false;
-        if (!moved) {
-          var rect = canvas.getBoundingClientRect();
-          var mx = e.clientX - rect.left, my = e.clientY - rect.top;
-          var hitIndex = findPoint3D(mx, my);
-          if (hitIndex >= 0) openGallery(data.points[hitIndex]);
+      svg.addEventListener("pointerup", function (e) {
+        if (!flatDragging) return;
+        flatDragging = false;
+        if (!flatMoved) {
+          var idx = findFlatPoint(e.clientX, e.clientY);
+          if (idx >= 0) {
+            setSelected(flatPoints[idx].pt.name);
+            openGallery(flatPoints[idx].pt);
+          }
         }
       });
-      canvas.addEventListener("pointerleave", function () {
-        if (!dragging) {
-          hoveredIndex = -1;
-          canvas.style.cursor = "grab";
-        }
+      svg.addEventListener("pointercancel", function () { flatDragging = false; });
+      svg.addEventListener("pointerleave", function () {
+        if (!flatDragging) setFlatHover(-1);
       });
-      canvas.addEventListener("wheel", function (e) {
+      svg.addEventListener("wheel", function (e) {
         e.preventDefault();
-        zoom = Math.max(0.55, Math.min(4, zoom - e.deltaY * 0.001));
-        R = Math.min(W, H) * 0.36 * zoom;
+        zoomFlatAt(e.deltaY > 0 ? 1.18 : 0.85, e.clientX, e.clientY);
+        setFlatHover(findFlatPoint(e.clientX, e.clientY));
       }, { passive: false });
     }
 
-    document.getElementById("globe-zoom-in").addEventListener("click", function () {
-      if (flatMode) { zoomFlatAt(0.8); setFlatHover(-1); return; }
-      zoom = Math.min(4, zoom + 0.25); R = Math.min(W, H) * 0.36 * zoom;
+    var zoomIn = document.getElementById("globe-zoom-in");
+    if (zoomIn) zoomIn.addEventListener("click", function () {
+      zoomFlatAt(0.8); setFlatHover(-1);
     });
-    document.getElementById("globe-zoom-out").addEventListener("click", function () {
-      if (flatMode) { zoomFlatAt(1.25); setFlatHover(-1); return; }
-      zoom = Math.max(0.55, zoom - 0.25); R = Math.min(W, H) * 0.36 * zoom;
+    var zoomOut = document.getElementById("globe-zoom-out");
+    if (zoomOut) zoomOut.addEventListener("click", function () {
+      zoomFlatAt(1.25); setFlatHover(-1);
     });
-    document.getElementById("globe-reset").addEventListener("click", function () {
-      if (flatMode) { resetFlatView(); setFlatHover(-1); return; }
-      lon = 104; lat = 32; zoom = 1; R = Math.min(W, H) * 0.36; autoSpin = true;
+    var reset = document.getElementById("globe-reset");
+    if (reset) reset.addEventListener("click", function () {
+      resetFlatView(); setFlatHover(-1);
     });
-    document.getElementById("globe-toggle").addEventListener("click", function () {
-      flatMode = !flatMode;
-      var flat = document.getElementById("globe-flat");
-      flat.hidden = !flatMode;
-      this.textContent = flatMode ? "3D" : "2D";
-      this.title = flatMode ? "切换 3D 地球" : "切换 2D 地图";
-      if (flatMode) {
-        applyFlatView();
-        updateFlatFilter();
-      } else {
-        setFlatHover(-1);
-      }
+    var close = document.getElementById("globe-gallery-close");
+    if (close) close.addEventListener("click", closeGallery);
+    var cardBtn = document.getElementById("city-card-btn");
+    if (cardBtn) cardBtn.addEventListener("click", function () {
+      var f = flatPoints.filter(function (v) { return v.pt.name === selectedName; })[0];
+      if (f) openGallery(f.pt);
     });
-    document.getElementById("globe-gallery-close").addEventListener("click", closeGallery);
 
     var years = document.getElementById("globe-years");
-    years.addEventListener("click", function (e) {
+    if (years) years.addEventListener("click", function (e) {
       var btn = e.target.closest(".globe-year");
       if (!btn) return;
       activeYear = btn.getAttribute("data-year") || "all";
@@ -606,17 +469,17 @@
         b.classList.toggle("is-active", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
       });
-      updateFlatFilter();
+      renderPoints();
     });
 
-    window.addEventListener("resize", resize);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeGallery();
+    });
   }
 
-  // ---------- 启动 ----------
-  resize();
+  /* ---------- 启动 ---------- */
   bind();
-  initFlat();
-  loadLand();
-  if (loading) loading.hidden = true;
-  tick();
+  loadProvinces();
+  renderPoints();
+  applyFlatView();
 })();
