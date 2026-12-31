@@ -1,5 +1,5 @@
 /* 水上行走 — China Footprint
- * 中国省份足迹地图：省份轮廓 / 青绿光点 / 年份筛选 / 城市排行 / 点击看照片。
+ * 中国省份足迹地图：暖光城市点 / 年份筛选 / 城市索引 / 点击看照片。
  * 零第三方依赖，可离线；地图范围锁定中国，不展示境外区域。
  */
 (function () {
@@ -138,7 +138,7 @@
     if (!box) return;
     clearNode(box);
     if (!f) return;
-    var label = f.pt.name + " · " + f.pt.count + " 张";
+    var label = f.pt.name + " · " + f.pt.count + " 帧";
     var tw = Math.max(76, label.length * 12 + 20);
     var toLeft = f.x > 640;
     var bx = toLeft ? f.x - 28 - tw : f.x + 28;
@@ -151,7 +151,7 @@
     }));
     g.appendChild(el("rect", {
       "class": "callout-box",
-      x: bx.toFixed(1), y: by.toFixed(1), width: tw.toFixed(1), height: 26, rx: 4
+      x: bx.toFixed(1), y: by.toFixed(1), width: tw.toFixed(1), height: 26, rx: 2
     }));
     var text = el("text", {
       "class": "callout-text",
@@ -190,7 +190,7 @@
     }
     var pt = f.pt;
     nameEl.textContent = pt.name;
-    metaEl.textContent = (pt.span ? pt.span + " · " : "") + pt.count + " 张照片";
+    metaEl.textContent = (pt.span ? pt.span + " · " : "") + pt.count + " 帧影像";
     thumbEl.style.backgroundImage = pt.cover
       ? 'url("' + String(pt.cover).replace(/"/g, "%22") + '")'
       : "";
@@ -245,7 +245,6 @@
     if (!list) return;
     clearNode(list);
     var top = visiblePoints.slice(0, 6);
-    var max = top.length ? top[0].count : 1;
     top.forEach(function (pt, i) {
       var item = document.createElement("div");
       item.className = "rank-item";
@@ -260,16 +259,10 @@
       name.textContent = pt.name;
       var count = document.createElement("span");
       count.className = "rank-count";
-      count.textContent = pt.count + " 张";
-      var bar = document.createElement("span");
-      bar.className = "rank-bar";
-      var fill = document.createElement("i");
-      fill.style.width = (pt.count / max * 100).toFixed(1) + "%";
-      bar.appendChild(fill);
+      count.textContent = pt.count + " 帧";
       item.appendChild(no);
       item.appendChild(name);
       item.appendChild(count);
-      item.appendChild(bar);
       item.addEventListener("click", function () {
         var f = flatPoints.filter(function (v) { return v.pt.name === pt.name; })[0];
         if (f) {
@@ -286,23 +279,12 @@
   }
 
   function renderOverview() {
-    var years = Object.keys(data.years || {}).sort();
-    var spanEl = document.getElementById("globe-overview-span");
-    var topEl = document.getElementById("globe-overview-top");
-    var camEl = document.getElementById("globe-overview-camera");
-    var ringEl = document.getElementById("globe-ring-fg");
-    var valEl = document.getElementById("globe-ring-value");
-    if (spanEl) spanEl.textContent = years.length ? years[0] + "–" + years[years.length - 1] : "—";
-    if (topEl) topEl.textContent = visiblePoints.length
-      ? visiblePoints[0].name + " " + visiblePoints[0].count + " 张" : "—";
-    if (camEl) camEl.textContent = data.top_cameras && data.top_cameras.length
-      ? data.top_cameras[0].name : "—";
-    var ratio = data.points.length ? visiblePoints.length / data.points.length : 0;
-    if (valEl) valEl.textContent = Math.round(ratio * 100) + "%";
-    if (ringEl) {
-      var circ = 2 * Math.PI * 40;
-      ringEl.style.strokeDasharray = circ.toFixed(1);
-      ringEl.style.strokeDashoffset = (circ * (1 - ratio)).toFixed(1);
+    var countEl = document.getElementById("globe-overview-count");
+    if (countEl) {
+      var photos = activeYear === "all"
+        ? data.total_photos
+        : (data.years && data.years[activeYear]) || 0;
+      countEl.textContent = visiblePoints.length + " 座城市 · " + photos + " 帧影像";
     }
   }
 
